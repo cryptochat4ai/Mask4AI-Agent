@@ -38,6 +38,7 @@ class FakeServer(LocalSite):
         # What the masking engine answers: always the same, or something that depends on the text
         self.engine_says: object | Callable[[str], object] = {"lang": "en", "other_language": False, "found": []}
         self.engine_read: list[str] = []
+        self.subscription: dict | None = None  # where the agent wants its notifications
         self._challenge = ""
         self._logins = 0
         self.account_file = folder / "account.json"
@@ -139,6 +140,9 @@ class FakeServer(LocalSite):
             for_owner = {"nonce": body["nonce"], "ciphertext": body["ciphertext"]}
             own = {"nonce": body["self_nonce"], "ciphertext": body["self_ciphertext"]}
             return {"ok": True, "id": self.add_row(body["to"], outgoing=1, for_owner=for_owner, **own)["id"]}
+        if path == "/api/push/subscribe":
+            self.subscription = body
+            return {"ok": True}
         if path == "/api/masking/mask":
             self.engine_read.append(body["text"])
             return self.engine_says(body["text"]) if callable(self.engine_says) else self.engine_says

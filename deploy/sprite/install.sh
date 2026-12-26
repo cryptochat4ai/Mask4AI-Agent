@@ -13,13 +13,13 @@ cd "$(dirname "$0")/../.."
 version=$(git rev-parse --short HEAD)
 export MSYS_NO_PATHCONV=1 # Git Bash on Windows would rewrite the paths of the Sprite
 
-echo "1/3 Copying version $version to $sprite"
+echo "1/4 Copying version $version to $sprite"
 git archive --format=tar HEAD agent demo tests requirements.txt | fly sprites exec -s "$sprite" --stdin -- sh -c "
     set -e
     mkdir -p ~/mask4ai-agent/$version
     tar xf - -C ~/mask4ai-agent/$version"
 
-echo "2/3 Installing the libraries and running the tests there"
+echo "2/4 Installing the libraries and running the tests there"
 fly sprites exec -s "$sprite" --no-stdin -- sh -c "
     set -e
     cd ~/mask4ai-agent/$version
@@ -28,8 +28,18 @@ fly sprites exec -s "$sprite" --no-stdin -- sh -c "
     ~/venv/bin/python -m unittest --failfast
     ln -sfn $version ~/mask4ai-agent/current"
 
-echo "3/3 Checking the chat every minute"
-# The Sprite sleeps between one check and the next. While the agent is talking with its owner the command goes on, and
-# that keeps the Sprite awake; the other checks are skipped in the meantime.
-fly sprites automations create check-chat -s "$sprite" --cron '* * * * *' --timeout 90m --after sleep_if_woken \
+echo "3/4 Opening the doorbell, the only public address of the Sprite"
+# The Sprite sleeps. When somebody writes to the agent, a notification from CryptoChat4AI wakes it and rings here.
+fly sprites exec -s "$sprite" --no-stdin -- sh -c "
+    set -e
+    sprite-env services create doorbell --http-port 8090 -- \
+        sh -c 'cd ~/mask4ai-agent/current && exec ~/venv/bin/python -m agent.doorbell'
+    sprite-env services restart doorbell" > /dev/null
+fly sprites config update -s "$sprite" --public-service doorbell
+
+echo "4/4 Checking the chat when the doorbell rings, and every 10 minutes in case a notification gets lost"
+# While the agent is talking with its owner the command goes on, and that keeps the Sprite awake.
+fly sprites automations create check-chat -s "$sprite" --cron '*/10 * * * *' --timeout 90m --after none \
     --exec -- sh -c "cd ~/mask4ai-agent/current && exec env TZ=$zone ~/venv/bin/python -m agent"
+# The first check asks CryptoChat4AI for the notifications. If a conversation is going on, that can wait until it ends.
+fly sprites automations run check-chat -s "$sprite" || true

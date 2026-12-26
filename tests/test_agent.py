@@ -7,7 +7,11 @@ from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
+from cryptography.hazmat.primitives.asymmetric import ec
+
 from agent import __main__ as program
+from agent import private_file
+from agent.cc4 import base64url
 from agent.cc4.chat import Message
 from agent.cc4.server import Unreachable
 from agent.only_one import only_one
@@ -15,6 +19,7 @@ from agent.talk import LONGEST, LONGEST_PAUSE, PAUSE, QUIET, talk
 
 from .fake_gateway import FakeGateway
 from .fake_server import OWNER, STRANGER, FakeServer
+from .test_doorbell import CODE, open_doorbell, request
 
 
 class ScriptedChat:
@@ -138,6 +143,24 @@ class WholeAgent(unittest.TestCase):
         self.fake.requests.clear()
         program.main()
         self.assertEqual(self.fake.requests, [f"GET /api/messages?peer={OWNER}&after=0"])
+
+    def test_every_check_subscribes_the_doorbell_again(self):
+        private_file.write(self.folder / "doorbell.json", {"address": "https://doorbell.example/code"})
+        program.main()
+        self.fake.requests.clear()
+        self.fake.subscription = None
+        self.assertEqual(program.main(), 0)
+        self.assertEqual(self.fake.requests[1:], ["POST /api/push/subscribe"])
+        self.assertEqual(self.fake.subscription["endpoint"], "https://doorbell.example/code")
+        point = base64url.decode(self.fake.subscription["p256dh"])
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), point)  # it fails if it is not a good key
+        self.assertEqual((len(point), len(base64url.decode(self.fake.subscription["auth"]))), (65, 16))
+
+    def test_from_the_doorbell_to_the_answer(self):
+        port = open_doorbell(self, ring=lambda: program.main() == 0)
+        self.fake.write("ping")
+        self.assertEqual(request(port, "POST", CODE), 201)
+        self.assertEqual([reply["text"] for reply in self.fake.replies()], ["pong"])
 
     def test_two_agents_do_not_answer_twice(self):
         self.fake.write("ping")

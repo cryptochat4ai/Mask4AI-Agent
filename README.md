@@ -35,9 +35,10 @@ You write «Summarize today's emails». Then the agent:
 You talk to it in the app, like to any other contact: it has no page of its own. Between you and the agent the messages
 use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI chat.
 
-The Sprite sleeps. An automation wakes it every minute to look at the chat. If you wrote something, the agent
-answers and stays with you until you have been quiet for 15 minutes. New emails take it about ten seconds: meanwhile it
-shows one of the animated faces of CryptoChat4AI.
+The Sprite sleeps. When you write, CryptoChat4AI sends it a notification, as it does to a phone: the Sprite wakes up,
+and the agent answers and stays with you until you have been quiet for 15 minutes. New emails take it about ten seconds:
+meanwhile it shows one of the animated faces of CryptoChat4AI. It also looks at the chat every 10 minutes, in case a
+notification gets lost.
 
 ## What you can write
 
@@ -104,6 +105,13 @@ everything right: they show how it works, not how often.
     them to each request ([gateway.py](agent/gateway.py)). The Sprite only has those of the agent's own chat account.
 15. **Answers are 🙈 Private:** no AI may read them, not even the one the owner uses in the app.
 
+**What is open to the internet**
+
+16. **One address of the Sprite, and it is only a doorbell.** Whoever knows the secret code in it can make the agent look
+    at its own chat, and nothing else ([doorbell.py](agent/doorbell.py)).
+17. **Notifications give nothing away.** They say who wrote, never what, and they are sealed for a key that nobody has:
+    the agent only needs the ring ([notifications.py](agent/cc4/notifications.py)).
+
 If the owner changes key, the agent stops obeying and says why in its log. To accept the new key, remove `owner` from
 `~/.mask4ai/memory.json` on the Sprite.
 
@@ -133,6 +141,10 @@ deploy/sprite/install.sh <sprite> Europe/Rome
 ```
 
 The time zone tells the agent when «today» starts. Without it, it is UTC.
+
+The script opens one public address, the doorbell. If you prefer none, close it with
+`fly sprites config update -s <sprite> --private-service doorbell`: the agent then answers at its next check, after 10
+minutes at most.
 
 ## Try the demo
 
