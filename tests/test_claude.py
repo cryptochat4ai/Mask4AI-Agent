@@ -10,13 +10,13 @@ from agent.mask.labels import Masked
 from .fake_gateway import FakeGateway
 
 NOW = datetime(2026, 12, 26, 19, 30, tzinfo=UTC)
-LETTER = Letter("Email 1, received today at 19:00", Masked("From: [NAME_1]\nSubject: Hi\n\nHello"))
+LETTER = Letter("Received today at 19:00", Masked("From: [NAME_1]\nSubject: Hi\n\nHello"))
 QUESTION = Masked("Who is [NAME_1]?")
 
 
 class OnlyLabels(unittest.TestCase):
     def test_a_text_that_was_not_masked_does_not_leave(self):
-        for letters, request in (([], "Who is Ann?"), ([Letter("Email 1", "I am Ann")], QUESTION)):
+        for letters, request in (([], "Who is Ann?"), ([Letter("Received today", "I am Ann")], QUESTION)):
             with self.subTest(request=request), self.assertRaisesRegex(TypeError, "only masked texts"):
                 Claude().ask(letters, request, "en", NOW)
 

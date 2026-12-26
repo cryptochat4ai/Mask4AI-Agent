@@ -57,7 +57,7 @@ answers and stays with you until you have been quiet for 15 minutes.
 
 | What Claude answers | What you read |
 |---|---|
-| [NAME_2] needs [NAME_1]'s home address to register the June contract, by Friday.<br>→ [NAME_1]'s address is [ADDRESS_1], Bristol, from Email 1. | Paola Bernardi needs Daniel O'Connor's home address to register the June contract, by Friday.<br>→ Daniel O'Connor's address is 27 Larkspur Terrace, Bristol, from Email 1. |
+| [NAME_2] needs [NAME_1]'s home address to register the June contract, by Friday.<br>→ [NAME_1] gave the address in their email: [ADDRESS_1], Bristol. | Paola Bernardi needs Daniel O'Connor's home address to register the June contract, by Friday.<br>→ Daniel O'Connor gave the address in their email: 27 Larkspur Terrace, Bristol. |
 
 - **The masking engine of CryptoChat4AI finds the data** ([finder.py](agent/mask/finder.py)). It runs on the
   CryptoChat4AI server, which has the text only in memory, before Claude sees anything. It knows English and Italian.

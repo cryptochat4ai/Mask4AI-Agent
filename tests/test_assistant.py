@@ -113,8 +113,8 @@ class WithoutReview(Case):
         self.write("And the first one?")
         self.email("Three")
         self.write("Any news?")
-        titles = [[title.partition(",")[0] for title in titles] for titles in self.claude.titles]
-        self.assertEqual(titles, [["Email 1", "Email 2"], [], ["Email 3"]])
+        went = [[text.rpartition("\n")[2] for text in texts] for texts in self.claude.texts]
+        self.assertEqual(went, [["One", "Two"], [], ["Three"]])
         self.assertIn("From: [NAME_1]", self.claude.texts[2][0])
 
     def test_the_engine_reads_each_email_once(self):
@@ -132,9 +132,9 @@ class WithoutReview(Case):
         self.write("Summarize")
         time, day = f"at {NOW:%H:%M}", NOW - timedelta(days=2)
         expected = [
-            f"Email 1, received on {day:%A %d %B} {time}",
-            f"Email 2, received yesterday {time}",
-            f"Email 3, received today {time}",
+            f"Received on {day:%A %d %B} {time}",
+            f"Received yesterday {time}",
+            f"Received today {time}",
         ]
         self.assertEqual(self.claude.titles, [expected])
 

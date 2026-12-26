@@ -53,7 +53,6 @@ class Assistant:
         self._labels = Labels()
         self._checked: dict[str, Checked | None] = {}  # each email goes to the masking engine once
         self._done: set[str] = set()  # the emails that Claude has had, or cannot have
-        self._letters = 0
         self._waiting: _Exchange | None = None  # for a «yes»
         self._last: _Exchange | None = None
         self._language = "en"
@@ -113,9 +112,9 @@ class Assistant:
             if email.whole() not in self._done:
                 (readable if self._check(email) else left_out).append(email)
         *texts, masked = self._labels.hide([*(self._checked[email.whole()] for email in readable), request])
+        # Without a number in the title: Claude would call an email by that number, which the owner does not see
         letters = [
-            Letter(f"Email {number}, received {_when(email.received)}", text)
-            for number, (email, text) in enumerate(zip(readable, texts, strict=True), self._letters + 1)
+            Letter(f"Received {_when(email.received)}", text) for email, text in zip(readable, texts, strict=True)
         ]
         return _Exchange(self._language, readable, left_out, letters, masked)
 
@@ -133,7 +132,6 @@ class Assistant:
         self._last = exchange  # before asking: even without an answer, Claude may have seen it
         now = datetime.now().astimezone()
         exchange.answer = self._claude.ask(exchange.letters, exchange.request, exchange.language, now)
-        self._letters += len(exchange.letters)
         self._done |= {email.whole() for email in exchange.emails + exchange.left_out}
         left_out = [self._say("left out", subject=e.subject, sender=e.sender) for e in exchange.left_out]
         footer = self._say("footer", hidden=len(self._labels))
