@@ -28,8 +28,8 @@ fly sprites exec -s "$sprite" --no-stdin -- sh -c "
     ~/venv/bin/python -m unittest --failfast
     ln -sfn $version ~/mask4ai-agent/current"
 
-echo "3/3 Checking the chat every 2 minutes"
+echo "3/3 Checking the chat every minute"
 # The Sprite sleeps between one check and the next. While the agent is talking with its owner the command goes on, and
 # that keeps the Sprite awake; the other checks are skipped in the meantime.
-fly sprites automations create check-chat -s "$sprite" --cron '*/2 * * * *' --timeout 90m --after sleep_if_woken \
+fly sprites automations create check-chat -s "$sprite" --cron '* * * * *' --timeout 90m --after sleep_if_woken \
     --exec -- sh -c "cd ~/mask4ai-agent/current && exec env TZ=$zone ~/venv/bin/python -m agent"

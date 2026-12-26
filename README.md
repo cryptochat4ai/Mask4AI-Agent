@@ -35,7 +35,7 @@ You write «Summarize today's emails». Then the agent:
 You talk to it in the app, like to any other contact: it has no page of its own. Between you and the agent the messages
 use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI chat.
 
-The Sprite sleeps. An automation wakes it every 2 minutes to look at the chat. If you wrote something, the agent
+The Sprite sleeps. An automation wakes it every minute to look at the chat. If you wrote something, the agent
 answers and stays with you until you have been quiet for 15 minutes.
 
 ## What you can write
