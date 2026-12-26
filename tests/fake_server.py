@@ -38,6 +38,8 @@ class FakeServer:
         self.replaced: list[str | None] = []  # the session that came with each login
         self.answer_next: tuple[int, dict] | None = None  # instead of the real answer
         self.drop_next = 0  # connections to cut without an answer
+        self.engine_says: object = {"lang": "en", "other_language": False, "found": []}  # about any text
+        self.engine_read: list[str] = []
         self._challenge = ""
         self._logins = 0
 
@@ -180,6 +182,9 @@ class FakeServer:
             for_owner = {"nonce": body["nonce"], "ciphertext": body["ciphertext"]}
             own = {"nonce": body["self_nonce"], "ciphertext": body["self_ciphertext"]}
             return {"ok": True, "id": self.add_row(body["to"], outgoing=1, for_owner=for_owner, **own)["id"]}
+        if path == "/api/masking/mask":
+            self.engine_read.append(body["text"])
+            return self.engine_says
         raise AssertionError(f"the agent should never call {method} {path}")
 
     def _check_login(self, credential: dict) -> None:
