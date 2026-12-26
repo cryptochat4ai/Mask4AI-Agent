@@ -46,7 +46,9 @@ def language_of(request: str) -> str | None:
     return None if english == italian else "en" if english > italian else "it"
 
 
+# *crypto54* is one of the animated faces of CryptoChat4AI: it types with big glasses on
 _ENGLISH = {
+    "wait": "*crypto54* One moment: I am reading your emails.",
     "help": """\
 I read your emails for you. Ask me what you like, in English or Italian:
 - Summarize today's emails
@@ -88,6 +90,7 @@ Do I ask Claude? «yes», «no», or «show» to read what it would see.""",
 }
 
 _ITALIAN = {
+    "wait": "*crypto54* Un momento: leggo le tue email.",
     "help": """\
 Leggo le email per te. Chiedimi quello che vuoi, in italiano o in inglese:
 - Riassumi le email di oggi

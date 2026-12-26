@@ -79,7 +79,14 @@ class Case(unittest.TestCase):
         self.memory = Memory(self.file)
         self.memory.review = self.review
         self.engine, self.inbox, self.claude = Engine(), Inbox(), Claude()
-        self.assistant = Assistant(self.engine, self.memory, self.inbox, self.claude)
+        self.assistant = Assistant(self.engine, self.memory, self.inbox, self.claude, self.write_at_once)
+        self.at_once: list[tuple[str, int]] = []  # what it wrote before the answer, and after reading how many texts
+        self.chat_works = True
+
+    def write_at_once(self, text: str) -> None:
+        if not self.chat_works:
+            raise Unreachable("no answer")
+        self.at_once.append((text, len(self.engine.read)))
 
     def tearDown(self):
         """In every test: nothing that the engine finds goes to Claude."""
@@ -116,6 +123,25 @@ class WithoutReview(Case):
         went = [[text.rpartition("\n")[2] for text in texts] for texts in self.claude.texts]
         self.assertEqual(went, [["One", "Two"], [], ["Three"]])
         self.assertIn("From: [NAME_1]", self.claude.texts[2][0])
+
+    def test_new_emails_take_a_while_so_it_asks_to_wait(self):
+        self.write("Summarize")
+        self.assertEqual(self.at_once, [])
+        self.email("One")
+        self.write("Summarize")
+        only_the_requests = 2
+        self.assertEqual(self.at_once, [("*crypto54* One moment: I am reading your emails.", only_the_requests)])
+        self.write("Thanks")
+        self.assertEqual(len(self.at_once), 1)
+        self.email("Two")
+        self.write("Riassumi le email")
+        self.assertEqual([text for text, _ in self.at_once[1:]], ["*crypto54* Un momento: leggo le tue email."])
+
+    def test_the_answer_comes_even_if_it_could_not_ask_to_wait(self):
+        self.email("One")
+        self.chat_works = False
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assertTrue(self.write("Summarize").startswith("OK"))
 
     def test_the_engine_reads_each_email_once(self):
         self.email("One")
@@ -233,6 +259,18 @@ class WithReview(Case):
         self.assertEqual(self.claude.texts, [["From: [NAME_1]\nSubject: Hello\n\nSee you on [HIDDEN_1]"]])
         self.assertIn("nothing waiting", self.write("yes"))
         self.assertEqual(len(self.claude.requests), 1)
+
+    def test_it_asks_to_wait_only_when_claude_starts_reading(self):
+        self.write("Summarize")
+        self.write("yes")
+        self.email("One")
+        self.write("Summarize")
+        self.write("no")
+        self.write("Summarize")
+        self.assertEqual(self.at_once, [])
+        self.write("yes")
+        self.assertEqual(len(self.at_once), 1)
+        self.assertEqual(len(self.claude.requests), 2)
 
     def test_no_doubts(self):
         self.assertIn("Hidden because in doubt: none", self.write("Summarize").splitlines())

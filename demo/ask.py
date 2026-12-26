@@ -27,7 +27,7 @@ def main() -> int:
     with as_the_agent() as server:
         memory = Memory(agent_folder() / "memory.json")
         memory.review = False  # only here: nothing is saved
-        assistant = Assistant(server, memory, Inbox(), Claude())
+        assistant = Assistant(server, memory, Inbox(), Claude(), print)
         for request in sys.argv[1:] or REQUESTS:
             for text in (request, "show"):
                 print(f"\n>>> {text}\n\n{assistant.answer(Message(0, text, forwarded=False))}", flush=True)

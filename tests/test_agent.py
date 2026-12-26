@@ -121,8 +121,9 @@ class WholeAgent(unittest.TestCase):
         self.fake.write("review off")
         self.fake.write("What does Ann Lee want?")
         self.assertEqual(program.main(), 0)
-        reply = self.fake.replies()[-1]
-        self.assertEqual(reply["level"], "private")
+        wait, reply = self.fake.replies()[-2:]
+        self.assertTrue(wait["text"].startswith("*crypto54* One moment"), wait["text"])
+        self.assertEqual((wait["level"], reply["level"]), ("private", "private"))
         self.assertTrue(reply["text"].startswith("Ann Lee would like a call.\n\n🎭 Masked"), reply["text"])
         asked = json.dumps(gateway.asked)
         self.assertIn("Can you call me? [NAME_1]", asked)

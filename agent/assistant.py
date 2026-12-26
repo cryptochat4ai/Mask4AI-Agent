@@ -2,12 +2,13 @@
 
 import logging
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from .cc4.chat import Message
 from .cc4.memory import Memory
-from .cc4.server import Server
+from .cc4.server import Refused, Server, Unreachable
 from .claude import Claude, Declined, Letter, NoAnswer
 from .gateway import Unavailable
 from .mask.finder import Checked, NoEngine, NotMasked, find
@@ -45,11 +46,12 @@ class _Exchange:
 class Assistant:
     """One conversation with the owner. What it knows (the emails, the labels, what Claude saw) ends with it."""
 
-    def __init__(self, server: Server, memory: Memory, inbox: Nightmail, claude: Claude):
+    def __init__(self, server: Server, memory: Memory, inbox: Nightmail, claude: Claude, write: Callable[[str], None]):
         self._server = server
         self._memory = memory
         self._inbox = inbox
         self._claude = claude
+        self._write = write  # in the chat, while the answer is not ready
         self._labels = Labels()
         self._checked: dict[str, Checked | None] = {}  # each email goes to the masking engine once
         self._done: set[str] = set()  # the emails that Claude has had, or cannot have
@@ -107,16 +109,25 @@ class Assistant:
         # An email sent twice counts once: the last copy
         copies = {email.whole(): email for email in self._inbox.since(datetime.now().astimezone() - RECENT)}
         recent = sorted(copies.values(), key=lambda email: email.received)[-AT_MOST:]
+        new = [email for email in recent if email.whole() not in self._done]
+        if new and not self._memory.review:
+            self._ask_to_wait()
         readable, left_out = [], []
-        for email in recent:
-            if email.whole() not in self._done:
-                (readable if self._check(email) else left_out).append(email)
+        for email in new:
+            (readable if self._check(email) else left_out).append(email)
         *texts, masked = self._labels.hide([*(self._checked[email.whole()] for email in readable), request])
         # Without a number in the title: Claude would call an email by that number, which the owner does not see
         letters = [
             Letter(f"Received {_when(email.received)}", text) for email, text in zip(readable, texts, strict=True)
         ]
         return _Exchange(self._language, readable, left_out, letters, masked)
+
+    def _ask_to_wait(self) -> None:
+        """New emails take about ten seconds. Meanwhile the owner sees an animated face."""
+        try:
+            self._write(self._say("wait"))
+        except (Refused, Unreachable) as reason:  # what counts is the answer
+            log.warning("the owner was not asked to wait: %s", reason)
 
     def _check(self, email: Email) -> Checked | None:
         whole = email.whole()
@@ -144,6 +155,8 @@ class Assistant:
         if not yes:
             return self._say("stopped")
         self._language = exchange.language
+        if exchange.letters:
+            self._ask_to_wait()
         return self._ask(exchange)
 
     def _show(self) -> str:

@@ -41,8 +41,9 @@ def main() -> int:
         try:
             account, memory = Account(folder / "account.json"), Memory(folder / "memory.json")
             with Server(account) as server:
-                assistant = Assistant(server, memory, Nightmail(), Claude())
-                talk(OwnerChat(server, account, memory), assistant.answer)
+                chat = OwnerChat(server, account, memory)
+                assistant = Assistant(server, memory, Nightmail(), Claude(), chat.reply)
+                talk(chat, assistant.answer)
         except (Unreachable, Refused, NoOwner, NotPrivate) as reason:
             log.error("stopped: %s: %s", type(reason).__name__, reason)
             return 1

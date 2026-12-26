@@ -36,7 +36,8 @@ You talk to it in the app, like to any other contact: it has no page of its own.
 use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI chat.
 
 The Sprite sleeps. An automation wakes it every minute to look at the chat. If you wrote something, the agent
-answers and stays with you until you have been quiet for 15 minutes.
+answers and stays with you until you have been quiet for 15 minutes. New emails take it about ten seconds: meanwhile it
+shows one of the animated faces of CryptoChat4AI.
 
 ## What you can write
 
