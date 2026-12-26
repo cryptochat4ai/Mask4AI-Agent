@@ -4,12 +4,9 @@ import hashlib
 import json
 import os
 import secrets
-import threading
-from contextlib import suppress
+from collections.abc import Callable
 from datetime import UTC, datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.hashes import SHA256
@@ -17,6 +14,8 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 
 from agent.cc4 import base64url
 from agent.cc4.sealing import PrivateKey
+
+from .local_site import LocalSite
 
 AGENT, OWNER, STRANGER = 100, 200, 300
 NAMES = {AGENT: "robot", OWNER: "olivia", STRANGER: "sam"}
@@ -27,45 +26,22 @@ def new_key(version: int = 1) -> PrivateKey:
     return PrivateKey(version, os.urandom(32), os.urandom(32))
 
 
-class FakeServer:
+class FakeServer(LocalSite):
     """One agent with its account file in `folder`, its owner, and a stranger who is a contact too."""
 
     def __init__(self, folder: Path):
+        super().__init__()
         self.keys = {OWNER: new_key(), STRANGER: new_key()}
         self.chats: dict[int, list[dict]] = {OWNER: [], STRANGER: []}  # as the agent downloads them
-        self.requests: list[str] = []
         self.session: str | None = None  # the one that is valid now
         self.replaced: list[str | None] = []  # the session that came with each login
-        self.answer_next: tuple[int, dict] | None = None  # instead of the real answer
-        self.drop_next = 0  # connections to cut without an answer
-        self.engine_says: object = {"lang": "en", "other_language": False, "found": []}  # about any text
+        # What the masking engine answers: always the same, or something that depends on the text
+        self.engine_says: object | Callable[[str], object] = {"lang": "en", "other_language": False, "found": []}
         self.engine_read: list[str] = []
         self._challenge = ""
         self._logins = 0
-
-        server = self
-
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"
-
-            def do_GET(self):
-                server._handle(self)
-
-            do_POST = do_GET
-
-            def log_message(self, *_):
-                pass
-
-        self._http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self._http.daemon_threads = True
-        self.site = f"http://127.0.0.1:{self._http.server_port}"
-        threading.Thread(target=self._http.serve_forever, args=[0.01], daemon=True).start()
         self.account_file = folder / "account.json"
         self._create_account()
-
-    def close(self) -> None:
-        self._http.shutdown()
-        self._http.server_close()
 
     def _create_account(self) -> None:
         x25519, seed = os.urandom(32), os.urandom(32)
@@ -134,42 +110,23 @@ class FakeServer:
 
     # ---------- what the server answers ----------
 
-    def _handle(self, request: BaseHTTPRequestHandler) -> None:
-        body = json.loads(request.rfile.read(int(request.headers.get("Content-Length") or 0)) or b"null")
-        self.requests.append(f"{request.command} {request.path}")
-        if self.drop_next:
-            self.drop_next -= 1
-            request.close_connection = True
-            return
-        cookie = request.headers.get("Cookie", "").removeprefix("cc4s=") or None
-        url = urlsplit(request.path)
-        query = {name: values[0] for name, values in parse_qs(url.query).items()}
-        headers = {}
-        if self.answer_next:
-            (status, answer), self.answer_next = self.answer_next, None
-        elif url.path == "/api/login/begin":
+    def answer(self, method, path, query, body, headers):
+        cookie = headers.get("Cookie", "").removeprefix("cc4s=") or None
+        if path == "/api/login/begin":
             self._challenge = secrets.token_urlsafe(16)
             options = {"challenge": self._challenge, "rpId": RP_ID, "allowCredentials": []}
-            status, answer = 200, {"flow_id": "flow", "options": json.dumps(options)}
-        elif url.path == "/api/login/finish":
+            return 200, {"flow_id": "flow", "options": json.dumps(options)}, {}
+        if path == "/api/login/finish":
             self._check_login(body["credential"])
             self.replaced.append(cookie)
             self.session = secrets.token_urlsafe(16)
-            headers["Set-Cookie"] = f"cc4s={self.session}; HttpOnly; Max-Age=604800; Path=/; SameSite=lax"
-            status, answer = 200, {"ok": True}
-        elif self.session is None or cookie != self.session:
-            status, answer = 401, {"detail": "Session expired"}
-        else:
-            status, answer = 200, self._answer(request.command, url.path, query, body)
-        raw = json.dumps(answer).encode()
-        with suppress(ConnectionError):
-            request.send_response(status)
-            for name, value in {**headers, "Content-Length": str(len(raw))}.items():
-                request.send_header(name, value)
-            request.end_headers()
-            request.wfile.write(raw)
+            session = f"cc4s={self.session}; HttpOnly; Max-Age=604800; Path=/; SameSite=lax"
+            return 200, {"ok": True}, {"Set-Cookie": session}
+        if self.session is None or cookie != self.session:
+            return 401, {"detail": "Session expired"}, {}
+        return 200, self._logged_in(method, path, query, body), {}
 
-    def _answer(self, method: str, path: str, query: dict, body: dict) -> object:
+    def _logged_in(self, method: str, path: str, query: dict, body: dict) -> object:
         if path == "/api/contacts":
             return [{"id": number, "username": name} for number, name in NAMES.items()]
         if path.startswith("/api/keys/"):
@@ -184,7 +141,7 @@ class FakeServer:
             return {"ok": True, "id": self.add_row(body["to"], outgoing=1, for_owner=for_owner, **own)["id"]}
         if path == "/api/masking/mask":
             self.engine_read.append(body["text"])
-            return self.engine_says
+            return self.engine_says(body["text"]) if callable(self.engine_says) else self.engine_says
         raise AssertionError(f"the agent should never call {method} {path}")
 
     def _check_login(self, credential: dict) -> None:
