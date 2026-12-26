@@ -4,7 +4,8 @@ It looks at the chat with its owner and answers what is new. If there was someth
 conversation; otherwise it ends at once. Something has to start it every few minutes: on a Sprite, an automation.
 
 Everything it needs is in one folder, `~/.mask4ai` (or the one in MASK4AI_FOLDER): `account.json` with its account,
-`memory.json` with what it has already read, `agent.log` with what it did.
+`memory.json` with what it has already read, `agent.log` with what it did. The emails and Claude are reached through the
+connectors of Fly.io. «Today» depends on the time zone of the machine, or on the one in TZ.
 """
 
 import logging
@@ -12,14 +13,16 @@ import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from .answers import answer
+from .assistant import Assistant
 from .cc4.account import Account
 from .cc4.chat import NoOwner, OwnerChat
 from .cc4.memory import Memory
 from .cc4.server import Refused, Server, Unreachable
+from .claude import Claude
 from .folder import agent_folder
 from .only_one import only_one
 from .private_file import NotPrivate
+from .sources.nightmail import Nightmail
 from .talk import talk
 
 log = logging.getLogger(__name__)
@@ -36,9 +39,10 @@ def main() -> int:
             log.info("another agent is already at work")
             return 0
         try:
-            account = Account(folder / "account.json")
+            account, memory = Account(folder / "account.json"), Memory(folder / "memory.json")
             with Server(account) as server:
-                talk(OwnerChat(server, account, Memory(folder / "memory.json")), answer)
+                assistant = Assistant(server, memory, Nightmail(), Claude())
+                talk(OwnerChat(server, account, memory), assistant.answer)
         except (Unreachable, Refused, NoOwner, NotPrivate) as reason:
             log.error("stopped: %s: %s", type(reason).__name__, reason)
             return 1
@@ -54,6 +58,7 @@ def _write_log(path: Path) -> None:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", handlers=[to_file, logging.StreamHandler()]
     )
+    logging.getLogger("httpx2").setLevel(logging.WARNING)  # it would note every request
 
 
 if __name__ == "__main__":

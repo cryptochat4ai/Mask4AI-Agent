@@ -4,7 +4,7 @@ from pathlib import Path
 
 from agent.cc4.account import Account
 from agent.cc4.server import Server
-from agent.mask.finder import LONGEST, Found, NotMasked, find
+from agent.mask.finder import LONGEST, Found, NoEngine, NotMasked, find
 
 from .fake_server import FakeServer
 
@@ -23,7 +23,9 @@ class Finder(unittest.TestCase):
 
     def find(self, *items: dict, text: str = TEXT, **answer) -> list[Found]:
         self.fake.engine_says = {"lang": "en", "other_language": False, "found": list(items), **answer}
-        return find(self.server, text)
+        checked = find(self.server, text)
+        self.assertEqual(checked.text, text)
+        return checked.found
 
     def test_the_engine_says_where_the_data_is(self):
         found = self.find(NAME, PHONE)
@@ -48,10 +50,6 @@ class Finder(unittest.TestCase):
             with self.subTest(kind=kind):
                 self.assertEqual([item.kind for item in self.find({**NAME, "kind": kind})], ["HIDDEN"])
 
-    def test_an_empty_text_has_nothing_to_hide(self):
-        self.assertEqual(self.find(NAME, text=" \n"), [])
-        self.assertEqual(self.fake.engine_read, [])
-
     def test_a_text_too_long_does_not_leave(self):
         with self.assertRaisesRegex(NotMasked, "longer than 6000"):
             self.find(text="a" * (LONGEST + 1))
@@ -61,27 +59,27 @@ class Finder(unittest.TestCase):
         with self.assertRaisesRegex(NotMasked, "language"):
             self.find(other_language=True)
 
-    def test_no_answer_means_not_masked(self):
+    def test_no_answer_means_no_engine(self):
         self.server.get("/api/contacts")
         for status in (404, 413, 422, 429, 500, 503):
             self.fake.answer_next = (status, {"detail": "no"})
-            with self.subTest(status=status), self.assertRaisesRegex(NotMasked, str(status)):
+            with self.subTest(status=status), self.assertRaisesRegex(NoEngine, str(status)):
                 self.find()
         self.fake.drop_next = 1
-        with self.assertRaises(NotMasked):
+        with self.assertRaises(NoEngine):
             self.find()
 
-    def test_an_answer_that_makes_no_sense_means_not_masked(self):
+    def test_an_answer_that_makes_no_sense_means_no_engine(self):
         out_of_the_text = {**PHONE, "end": len(TEXT) + 1}
         for items in ([PHONE, NAME], [NAME, NAME], [out_of_the_text], [{**NAME, "end": 8}], [{**NAME, "start": -1}]):
-            with self.subTest(items=items), self.assertRaisesRegex(NotMasked, "no sense"):
+            with self.subTest(items=items), self.assertRaisesRegex(NoEngine, "no sense"):
                 self.find(*items)
         for items in ([{**NAME, "start": None}], [{**NAME, "norm": None}], [{"kind": "NOME"}], ["NOME"]):
-            with self.subTest(items=items), self.assertRaisesRegex(NotMasked, "no sense"):
+            with self.subTest(items=items), self.assertRaisesRegex(NoEngine, "no sense"):
                 self.find(*items)
         for answer in (None, [], {}, {"found": []}, {"other_language": False}):
             self.fake.engine_says = answer
-            with self.subTest(answer=answer), self.assertRaisesRegex(NotMasked, "no sense"):
+            with self.subTest(answer=answer), self.assertRaisesRegex(NoEngine, "no sense"):
                 find(self.server, TEXT)
 
 

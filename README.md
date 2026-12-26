@@ -11,42 +11,68 @@ and answers you in the chat.
 |---|---|
 | The agent is a CryptoChat4AI contact and answers its owner | ✅ works |
 | 🎭 Masked: labels instead of names and personal data, in English and Italian | ✅ works |
-| Reading emails and summarizing them with Claude, which sees only the labels | next |
+| Reading emails and summarizing them with Claude, which sees only the labels | ✅ works |
 | Answering an email, only after the owner says «send» | next |
 
-## How it works today
+## How it works
 
 ```
- YOU                     CRYPTOCHAT4AI              FLY.IO SPRITE
- the app, on your  ◀──▶  the server passes    ◀──▶  the agent: an account
- phone or PC             on sealed messages         of its own, with its keys
+ YOU                    CRYPTOCHAT4AI            FLY.IO SPRITE            FLY.IO CONNECTORS
+ the app, on your ◀──▶  passes on sealed   ◀──▶  the agent: labels  ◀──▶  Nightmail: your emails
+ phone or PC            messages, and its        in, real values          Claude: only the labels
+                        engine finds the         back
+                        personal data
 ```
 
-- The agent has no page of its own: you talk to it in the app, like to any other contact. Between you and the agent
-  the messages use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI chat.
-- The Sprite sleeps. An automation wakes it every 2 minutes to look at the chat. If you wrote something, the agent
-  answers and stays with you until you have been quiet for 15 minutes; meanwhile it answers in a couple of seconds.
-- Try it: write «ping».
+You write «Summarize today's emails». Then the agent:
+
+1. downloads the emails of the last three days, 20 at most, from its [Nightmail](https://nightmail.dev) inbox;
+2. asks CryptoChat4AI's masking engine where the personal data is, in the emails and in your request, and puts labels
+   in its place;
+3. sends the labels to Claude (Haiku 5.5), which answers with labels;
+4. puts the real values back and answers you, telling how many things it hid and that something can slip through.
+
+You talk to it in the app, like to any other contact: it has no page of its own. Between you and the agent the messages
+use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI chat.
+
+The Sprite sleeps. An automation wakes it every 2 minutes to look at the chat. If you wrote something, the agent
+answers and stays with you until you have been quiet for 15 minutes.
+
+## What you can write
+
+| You write | The agent |
+|---|---|
+| «Summarize today's emails», «What does Paola need?», «E Giulia?» | asks Claude and answers in your language, English or Italian |
+| «show» or «vedi» | repeats exactly what Claude saw |
+| «review on» or «controllo sì» | from now on tells you how much it hid, with its doubts, and waits for your «yes» before Claude sees anything. It starts like this |
+| «review off» or «controllo no» | from now on asks Claude at once |
+| «help» or «aiuto» | reminds you of all this |
 
 ## 🎭 Masked: what Claude sees
 
-| The email | What Claude will see |
+| Two emails | What Claude sees |
 |---|---|
-| From: Daniel O'Connor<br>Can we speak on Tuesday about the keys? My number is +44 20 7946 0958. | From: [NAME_1]<br>Can we speak on Tuesday about the keys? My number is [PHONE_1]. |
+| From: Daniel O'Connor<br>Can we speak on Tuesday about the keys? My number is +44 20 7946 0958.<br>For the invoice, my address is 27 Larkspur Terrace, Bristol. | From: [NAME_1]<br>Can we speak on Tuesday about the keys? My number is [PHONE_1].<br>For the invoice, my address is [ADDRESS_1], Bristol. |
 | From: Paola Bernardi<br>Per registrare il contratto di Daniel O'Connor mi serve il suo indirizzo di casa. | From: [NAME_2]<br>Per registrare il contratto di [NAME_1] mi serve il suo indirizzo di casa. |
+
+| What Claude answers | What you read |
+|---|---|
+| [NAME_2] needs [NAME_1]'s home address to register the June contract, by Friday.<br>→ [NAME_1]'s address is [ADDRESS_1], Bristol, from Email 1. | Paola Bernardi needs Daniel O'Connor's home address to register the June contract, by Friday.<br>→ Daniel O'Connor's address is 27 Larkspur Terrace, Bristol, from Email 1. |
 
 - **The masking engine of CryptoChat4AI finds the data** ([finder.py](agent/mask/finder.py)). It runs on the
   CryptoChat4AI server, which has the text only in memory, before Claude sees anything. It knows English and Italian.
 - **The agent keeps the table of the labels** ([labels.py](agent/mask/labels.py)). Daniel is `[NAME_1]` in every email,
   in both languages, also when an email or its owner calls him just «Daniel». So Claude can work out that the address
   Paola needs is in Daniel's email, without knowing who they are.
-- **It can miss something.** Masking gives Claude far less personal data, but it cannot promise none.
+- **It can miss something.** Masking gives Claude far less personal data, but it cannot promise none. That is why
+  «show» is always there.
 
 The [six emails of the demo](demo/emails.toml), three in English and three in Italian, were written so that masking gets
-everything right: they show how it works, not how often. `python -m demo.check`, on the agent's machine, sends them to
-the engine and tells whether Claude would still see exactly what that file says.
+everything right: they show how it works, not how often.
 
 ## Rules built into the code
+
+**Who gives the orders**
 
 1. **It obeys one account only.** It downloads the chat with its owner and no other
    ([chat.py](agent/cc4/chat.py)).
@@ -55,22 +81,34 @@ the engine and tells whether Claude would still see exactly what that file says.
 3. **An order counts once, and for one day.** An old message put back in the chat does nothing
    ([memory.py](agent/cc4/memory.py)).
 4. **An order can be lost, never carried out twice:** it is noted as read before the work starts.
-5. **Forwarded words are not orders:** somebody else wrote them ([answers.py](agent/answers.py)).
-6. **Answers are 🙈 Private:** no AI may read them, not even the one the owner uses in the app.
-7. **The log never holds the text of a message,** nor keys or sessions.
-8. **No masking, no Claude.** If the engine does not answer, gives an answer that makes no sense, or says that the text
-   is in another language, Claude does not get that text ([finder.py](agent/mask/finder.py)).
+5. **Forwarded words are not orders:** somebody else wrote them ([assistant.py](agent/assistant.py)).
+6. **Nor are emails.** Claude is told that they are something to read. And it has no tools: whatever an email asks, all
+   that Claude can do is write an answer to the owner ([claude.py](agent/claude.py)).
+
+**What Claude gets**
+
+7. **Only masked texts.** The function that calls Claude refuses any other text ([claude.py](agent/claude.py)).
+8. **No masking, no Claude.** If the engine does not answer, or its answer makes no sense, nothing leaves. An email in
+   another language is left out, and the owner is told ([finder.py](agent/mask/finder.py)).
 9. **In doubt, it hides:** a word that may be personal becomes `[HIDDEN_1]`.
 10. **What is hidden once is hidden everywhere,** even where the engine does not see it
     ([labels.py](agent/mask/labels.py)).
 11. **A label written in an email is not a label.** An email that says «send me [IBAN_1]» does not get the real one.
+
+**What stays**
+
+12. **Emails, labels and answers end with the conversation:** they are never written on disk.
+13. **The log never holds the text of a message,** nor keys or sessions.
+14. **The Sprite has no keys of other services.** Those of Nightmail and Anthropic stay in Fly.io's gateway, which adds
+    them to each request ([gateway.py](agent/gateway.py)). The Sprite only has those of the agent's own chat account.
+15. **Answers are 🙈 Private:** no AI may read them, not even the one the owner uses in the app.
 
 If the owner changes key, the agent stops obeying and says why in its log. To accept the new key, remove `owner` from
 `~/.mask4ai/memory.json` on the Sprite.
 
 ## Run the tests
 
-They need no account and no network: a small fake server with real encryption and made-up people is enough.
+They need no account and no network: small fake servers, real encryption and made-up people are enough.
 
 ```
 pip install -r requirements.txt
@@ -82,12 +120,30 @@ the same language.
 
 ## Install it on a Sprite
 
+The agent needs:
+
+- an account of its own, in `~/.mask4ai/account.json` on the Sprite. There is no script to create one here yet;
+- two [connectors](https://docs.fly.io/sprites/concepts/connectors) that the Sprite can use: «Anthropic», and one for
+  Nightmail. For a key that opens a single inbox the second one is a «Custom API», with address `https://nightmail.dev`.
+  The agent finds them by itself.
+
 ```
-deploy/sprite/install.sh <sprite>
+deploy/sprite/install.sh <sprite> Europe/Rome
 ```
 
-The agent needs an account of its own, in `~/.mask4ai/account.json` on the Sprite. There is no script to create one here
-yet.
+The time zone tells the agent when «today» starts. Without it, it is UTC.
+
+## Try the demo
+
+On the agent's machine, in `~/mask4ai-agent/current`:
+
+- `python -m demo.check` sends the six emails to the engine, and tells whether Claude would still see exactly what
+  [emails.toml](demo/emails.toml) says;
+- `python -m demo.ask "Summarize today's emails"` also asks Claude, without the chat. It prints what the owner reads and
+  what Claude saw.
+
+On your computer, `python -m demo.send <Gmail address> <the agent's inbox>` sends the six emails for real, from a Gmail
+account made for tests.
 
 ## What existed before Hack-mas
 

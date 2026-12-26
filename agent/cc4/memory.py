@@ -15,10 +15,12 @@ class Memory:
         self._path = path
         self.last_id: int = stored.get("last_id", 0)  # up to here, the chat has been read
         self.owner: dict | None = stored.get("owner")  # name and public key, noted at the first meeting
+        self.review: bool = stored.get("review", True)  # ask the owner before Claude sees anything
         self._seen: dict[str, float] = stored.get("seen", {})  # fingerprint of a message -> when it was written
 
     def save(self) -> None:
-        private_file.write(self._path, {"last_id": self.last_id, "owner": self.owner, "seen": self._seen})
+        kept = {"last_id": self.last_id, "owner": self.owner, "review": self.review, "seen": self._seen}
+        private_file.write(self._path, kept)
 
     def first_time(self, sealed: bytes, written: float) -> bool:
         """False for a message already seen, or written more than a day ago.

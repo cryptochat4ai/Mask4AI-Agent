@@ -7,32 +7,24 @@ must be what `emails.toml` says. The engine can change: this is worth a run befo
 import sys
 from difflib import unified_diff
 
-from agent.cc4.account import Account
-from agent.cc4.server import Server
-from agent.folder import agent_folder
-from agent.mask.finder import NotMasked, find
+from agent.mask.finder import NoEngine, NotMasked, find
 from agent.mask.labels import Labels
-from agent.only_one import only_one
 
 from . import EMAILS, MASKED, REQUESTS
+from .login import as_the_agent
 
 
 def main() -> int:
-    folder = agent_folder()
     texts = [email.whole() for email in EMAILS] + REQUESTS
-    with only_one(folder / "agent.lock") as alone:
-        if not alone:
-            print("The agent is talking with its owner: try again in a few minutes.")
-            return 1
-        try:
-            with Server(Account(folder / "account.json")) as server:
-                found = [(text, find(server, text)) for text in texts]
-        except NotMasked as reason:
-            print(f"Nothing can go to Claude: {reason}")
-            return 1
+    try:
+        with as_the_agent() as server:
+            checked = [find(server, text) for text in texts]
+    except (NoEngine, NotMasked) as reason:
+        print(f"Nothing can go to Claude: {type(reason).__name__}: {reason}")
+        return 1
 
     wrong = 0
-    for seen, expected in zip(Labels().hide(found), MASKED, strict=True):
+    for seen, expected in zip(Labels().hide(checked), MASKED, strict=True):
         print("ok   " if seen == expected else "WRONG", expected.partition("\n\n")[0].replace("\n", ", "))
         if seen != expected:
             wrong += 1

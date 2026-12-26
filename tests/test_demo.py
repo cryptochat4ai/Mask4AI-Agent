@@ -2,17 +2,18 @@ import re
 import unittest
 
 import demo
-from agent.mask.finder import Found
+from agent.mask.finder import Checked, Found
 from agent.mask.labels import Labels
 
 
-def engine(text: str) -> list[Found]:
+def engine(text: str) -> Checked:
     """An engine that finds what `emails.toml` lists, and nothing else."""
-    return [
+    found = [
         Found(*match.span(), label.rpartition("_")[0], written.lower())
         for label, written in demo.LABELS.items()
         for match in re.finditer(re.escape(written), text)
     ]
+    return Checked(text, found)
 
 
 def words(*texts: str) -> set[str]:
@@ -23,7 +24,7 @@ class Demo(unittest.TestCase):
     def setUp(self):
         self.texts = [email.whole() for email in demo.EMAILS] + demo.REQUESTS
         self.table = Labels()
-        self.seen = self.table.hide([(text, engine(text)) for text in self.texts])
+        self.seen = self.table.hide([engine(text) for text in self.texts])
 
     def test_claude_sees_what_the_file_says(self):
         for seen, expected in zip(self.seen, demo.MASKED, strict=True):

@@ -2,13 +2,13 @@ import random
 import re
 import unittest
 
-from agent.mask.finder import Found
+from agent.mask.finder import KINDS, Checked, Found
 from agent.mask.labels import Labels
 
 _MARK = re.compile(r"<([A-Z_]+) ([^>|]*)(?:\|([^>]*))?>", re.DOTALL)
 
 
-def marked(text: str) -> tuple[str, list[Found]]:
+def marked(text: str) -> Checked:
     """A text and what the engine finds in it. «<NAME Ann Lee> and Ben» stands for «Ann Lee and Ben», where the engine
     finds Ann Lee and misses Ben. The norm is the text in lower case, unless it comes after a bar."""
     plain, found, done = "", [], 0
@@ -19,7 +19,7 @@ def marked(text: str) -> tuple[str, list[Found]]:
         found.append(Found(len(plain), len(plain) + len(written), kind, norm))
         plain += written
         done = mark.end()
-    return plain + text[done:], found
+    return Checked(plain + text[done:], found)
 
 
 class Hide(unittest.TestCase):
@@ -100,7 +100,12 @@ class Hide(unittest.TestCase):
     def test_a_label_written_in_an_email_is_not_a_label(self):
         table = self.hides(("<IBAN IT35>. Send [IBAN_1] and [NAME_9]", "[IBAN_1]. Send [HIDDEN_1] and [HIDDEN_2]"))
         self.assertEqual(table.reveal("I send you [HIDDEN_1] and [HIDDEN_2]"), "I send you [IBAN_1] and [NAME_9]")
-        self.hides(("Is it Name 9?", "Is it Name 9?"), table=table)
+        self.hides(("Is it Name 9? Or IBAN 1?", "Is it Name 9? Or IBAN 1?"), table=table)
+
+    def test_nor_is_one_without_brackets(self):
+        table = self.hides(("<IBAN IT35>. Send IBAN_1 or [IBAN_1", "[IBAN_1]. Send [HIDDEN_1] or [HIDDEN_1]"))
+        self.assertIn("IBAN_1", table.reveal("I send you [HIDDEN_1]"))
+        self.assertNotIn("IT35", table.reveal("I send you [HIDDEN_1]"))
 
     def test_positions_are_right_after_an_emoji(self):
         self.hides(("👨‍👩‍👧 <NAME Ann Lee> 🎄", "👨‍👩‍👧 [NAME_1] 🎄"))
@@ -122,8 +127,24 @@ class Reveal(unittest.TestCase):
         table.hide([marked("From: <NAME O'Hara, Ann|o'hara ann>\nThanks, Ann")])
         self.assertEqual(table.reveal("[NAME_1] [NAME_2]"), "Ann O'Hara [NAME_2]")
 
+    def test_every_kind_comes_back_even_without_the_brackets(self):
+        for kind in KINDS:
+            table = Labels()
+            table.hide([marked(f"<{kind} one> <{kind} two>")])
+            text = f"[{kind}_1], {kind}_2: ([{kind}_1]) [{kind}_1, {kind}_2] {kind}_12 [{kind}_3] A{kind}_1 {kind}_1b"
+            with self.subTest(kind=kind):
+                self.assertEqual(
+                    table.reveal(text), f"one, two: (one) one, two {kind}_12 [{kind}_3] A{kind}_1 {kind}_1b"
+                )
+
     def test_labels_that_do_not_exist_stay(self):
         self.assertEqual(Labels().reveal("[NAME_1] [name_1] [1] []"), "[NAME_1] [name_1] [1] []")
+
+    def test_how_many_things_are_hidden(self):
+        table = Labels()
+        self.assertEqual((len(table), table.doubts()), (0, []))
+        table.hide([marked("<NAME Ann Lee>, <NAME Ann>, <PHONE 4420>, <HIDDEN Tuesday>, <HIDDEN tuesday>")])
+        self.assertEqual((len(table), table.doubts()), (3, ["Tuesday"]))
 
     def test_whatever_is_found_is_hidden_and_comes_back(self):
         """Random texts, with random words found by the engine: none of them is left, and the text comes back whole."""
@@ -138,7 +159,7 @@ class Reveal(unittest.TestCase):
             table = Labels()
             [seen] = table.hide([marked(text)])
             self.assertFalse(set(seen.split()) & set(secret), text)
-            self.assertEqual(table.reveal(seen), marked(text)[0])
+            self.assertEqual(table.reveal(seen), marked(text).text)
             self.assertEqual([w for w in seen.split() if w in plain], [w for w in text.split() if w in plain])
 
 

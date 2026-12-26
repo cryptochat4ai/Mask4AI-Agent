@@ -1,32 +1,20 @@
+import json
 import os
+import re
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
 from agent import __main__ as program
-from agent.answers import HELP, answer
 from agent.cc4.chat import Message
 from agent.cc4.server import Unreachable
 from agent.only_one import only_one
 from agent.talk import LONGEST, LONGEST_PAUSE, PAUSE, QUIET, talk
 
+from .fake_gateway import FakeGateway
 from .fake_server import OWNER, STRANGER, FakeServer
-
-
-class Answers(unittest.TestCase):
-    def test_ping(self):
-        for text in ("ping", "Ping", " PING! ", "ping.", "ping\n"):
-            with self.subTest(text=text):
-                self.assertEqual(answer(Message(1, text, forwarded=False)), "pong")
-
-    def test_anything_else_gets_a_hint(self):
-        for text in ("pinging", "ping me later", "", "ciao"):
-            with self.subTest(text=text):
-                self.assertEqual(answer(Message(1, text, forwarded=False)), HELP)
-
-    def test_forwarded_words_are_not_a_command(self):
-        self.assertEqual(answer(Message(1, "ping", forwarded=True)), HELP)
 
 
 class ScriptedChat:
@@ -55,7 +43,7 @@ class ScriptedChat:
         self.now += seconds
 
     def talk(self):
-        return talk(self, answer, clock=lambda: self.now, sleep=self.sleep)
+        return talk(self, lambda message: "pong", clock=lambda: self.now, sleep=self.sleep)
 
 
 class Talk(unittest.TestCase):
@@ -117,6 +105,29 @@ class WholeAgent(unittest.TestCase):
         self.assertEqual([reply["text"] for reply in self.fake.replies()], ["pong"])
         self.assertFalse([row for row in self.fake.chats[STRANGER] if row["outgoing"]])
 
+    @unittest.skipUnless(find_spec("anthropic"), "the library of Anthropic is not installed")
+    def test_a_summary(self):
+        """From the message of the owner to the answer, through everything."""
+        gateway = FakeGateway()
+        self.addCleanup(gateway.close)
+        self.enterContext(patch("agent.gateway.GATEWAY", gateway.site))
+        gateway.arrive("Ann Lee", "Hello", "Can you call me? Ann Lee")
+        gateway.claude_says = "[NAME_1] would like a call."
+        self.fake.engine_says = _finds_ann_lee
+        self.fake.write("Summarize today's emails")
+        self.assertEqual(program.main(), 0)
+        self.assertIn("nothing has gone to Claude yet", self.fake.replies()[0]["text"])
+        self.assertEqual(gateway.asked, [])
+        self.fake.write("review off")
+        self.fake.write("What does Ann Lee want?")
+        self.assertEqual(program.main(), 0)
+        reply = self.fake.replies()[-1]
+        self.assertEqual(reply["level"], "private")
+        self.assertTrue(reply["text"].startswith("Ann Lee would like a call.\n\n🎭 Masked"), reply["text"])
+        asked = json.dumps(gateway.asked)
+        self.assertIn("Can you call me? [NAME_1]", asked)
+        self.assertNotIn("Ann Lee", asked)
+
     def test_nothing_to_do(self):
         self.assertEqual(program.main(), 0)
         self.assertEqual(self.fake.replies(), [])
@@ -150,6 +161,12 @@ class WholeAgent(unittest.TestCase):
         with patch("builtins.print") as said:
             self.assertEqual(program.main(), 1)
         self.assertIn("account.json is missing", said.call_args.args[0])
+
+
+def _finds_ann_lee(text: str) -> dict:
+    places = [match.span() for match in re.finditer("Ann Lee", text)]
+    found = [{"start": start, "end": end, "kind": "NOME", "norm": "ann lee"} for start, end in places]
+    return {"other_language": False, "found": found}
 
 
 if __name__ == "__main__":

@@ -4,9 +4,9 @@ import re
 from collections import Counter
 from collections.abc import Iterator
 
-from .finder import UNSURE, Found
+from .finder import KINDS, UNSURE, Checked, Found
 
-_LABEL = re.compile(r"\[[A-Z]+(?:_[A-Z]+)*_[0-9]+\]")
+_LABEL = re.compile(rf"\[?\b((?:{'|'.join(KINDS)})_[0-9]+)\b\]?")  # sometimes Claude forgets the brackets
 _LEFTOVER = "⋯"  # how the engine marks what is left of something larger: elsewhere it can be an ordinary word
 _SMALL_WORDS = {"dal", "dalla", "dei", "del", "della", "der", "san", "santa", "the", "van", "von"}  # parts of names
 
@@ -18,7 +18,7 @@ class _Secret:
         self.kind = kind
         self.words = frozenset(norm.split())
         self.written = written  # the best way seen so far: this goes back in place of the label
-        self.label: str | None = None  # given when it is first used, so that the numbers follow the texts
+        self.label: str | None = None  # NAME_1, given when it is first used, so that the numbers follow the texts
         self.found_in: set[int] = set()  # the texts where the engine saw it
 
         # The same letters and digits, whatever is between them: a space, an apostrophe, the end of a line, nothing
@@ -40,6 +40,11 @@ class _Secret:
 _Span = tuple[int, int, _Secret]
 
 
+class Masked(str):
+    """A text with the labels in place of the personal data. Only `Labels.hide` makes one, and Claude gets nothing
+    else."""
+
+
 class Labels:
     """The table of a conversation. The engine looks at one text at a time and forgets it, the table remembers: what
     was hidden once is hidden everywhere, even where the engine does not see it."""
@@ -50,20 +55,31 @@ class Labels:
         self._count: Counter[str] = Counter()
         self._texts = 0
 
-    def hide(self, texts: list[tuple[str, list[Found]]]) -> list[str]:
+    def hide(self, texts: list[Checked]) -> list[Masked]:
         """The texts as Claude can see them. All of them are read before any label is given: «Daniel» in one text may
         be «Daniel O'Connor» in the next."""
         numbered = list(enumerate(texts, self._texts))
         self._texts += len(texts)
         spans = {
-            number: [(item.start, item.end, self._meet(item, text, number)) for item in found + _false_labels(text)]
-            for number, (text, found) in numbered
+            number: [
+                (item.start, item.end, self._meet(item, checked.text, number))
+                for item in checked.found + _false_labels(checked.text)
+            ]
+            for number, checked in numbered
         }
-        return [self._hide(text, spans[number], number) for number, (text, _) in numbered]
+        return [Masked(self._hide(checked.text, spans[number], number)) for number, checked in numbered]
 
     def reveal(self, text: str) -> str:
         """The text with the real values. A label that is not in the table stays as it is."""
-        return _LABEL.sub(lambda m: self._by_label[m[0]].written if m[0] in self._by_label else m[0], text)
+        return _LABEL.sub(lambda m: self._by_label[m[1]].written if m[1] in self._by_label else m[0], text)
+
+    def __len__(self) -> int:
+        """How many different things are hidden."""
+        return len(self._by_label)
+
+    def doubts(self) -> list[str]:
+        """What was hidden without being sure that it is personal."""
+        return [secret.written for secret in self._by_label.values() if secret.kind == UNSURE]
 
     def _meet(self, item: Found, text: str, number: int) -> _Secret:
         written = " ".join(text[item.start : item.end].split())
@@ -88,7 +104,7 @@ class Labels:
         known = [(start, end, secret) for secret in self._secrets.values() for start, end in secret.places(text)]
         pieces, done = [], 0
         for start, end, secret in _merged(found + known):
-            pieces += [text[done:start], self._label(self._whose(secret, number))]
+            pieces += [text[done:start], f"[{self._label(self._whose(secret, number))}]"]
             done = end
         return "".join([*pieces, text[done:]])
 
@@ -105,7 +121,7 @@ class Labels:
     def _label(self, secret: _Secret) -> str:
         if secret.label is None:
             self._count[secret.kind] += 1
-            secret.label = f"[{secret.kind}_{self._count[secret.kind]}]"
+            secret.label = f"{secret.kind}_{self._count[secret.kind]}"
             self._by_label[secret.label] = secret
         return secret.label
 
@@ -118,7 +134,7 @@ def _fullness(written: str) -> tuple[bool, int]:
 def _false_labels(text: str) -> list[Found]:
     """An email can say «[IBAN_1]», hoping that the real one ends up in the answer. These words are hidden too: in a
     text for Claude, a label always comes from the table."""
-    return [Found(match.start(), match.end(), UNSURE, match[0]) for match in _LABEL.finditer(text)]
+    return [Found(match.start(), match.end(), UNSURE, f"[{match[1]}]") for match in _LABEL.finditer(text)]
 
 
 def _merged(spans: list[_Span]) -> list[_Span]:

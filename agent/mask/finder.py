@@ -27,10 +27,15 @@ _KINDS = {  # what the engine finds, and what the labels call it
     "URL": "LINK",
     "CATASTO": "PROPERTY",
 }
+KINDS = [*_KINDS.values(), UNSURE]
 
 
 class NotMasked(Exception):
-    """Nobody knows where the personal data is in a text: Claude must not see it."""
+    """Nobody knows where the personal data is in this text: Claude must not see it."""
+
+
+class NoEngine(Exception):
+    """The masking engine does not do its work: Claude must not see anything."""
 
 
 @dataclass(frozen=True)
@@ -41,23 +46,28 @@ class Found:
     norm: str  # the same for every way of writing the same thing
 
 
-def find(server: Server, text: str) -> list[Found]:
-    """Everything to hide in a text, in the order of the text. The engine knows English and Italian."""
-    if not text.strip():
-        return []
+@dataclass(frozen=True)
+class Checked:
+    """A text, and all that there is to hide in it, in the order of the text."""
+
+    text: str
+    found: list[Found]
+
+
+def find(server: Server, text: str) -> Checked:
     if len(text) > LONGEST:
-        raise NotMasked(f"the text is longer than {LONGEST} characters")
+        raise NotMasked(f"it is longer than {LONGEST} characters")
     try:
         answer = server.post("/api/masking/mask", {"text": text})
     except (Refused, Unreachable) as reason:
-        raise NotMasked(f"the masking engine did not do its work: {reason}") from reason
+        raise NoEngine(str(reason)) from reason
     try:
         if answer["other_language"]:
-            raise NotMasked("the text seems to be in a language other than English and Italian")
+            raise NotMasked("it seems to be in a language other than English and Italian")
         _check_order(answer["found"], len(text))
-        return [_found(item, text) for item in answer["found"]]
+        return Checked(text, [_found(item, text) for item in answer["found"]])
     except (AttributeError, KeyError, TypeError, ValueError) as reason:
-        raise NotMasked("the masking engine gave an answer that makes no sense") from reason
+        raise NoEngine("its answer makes no sense") from reason
 
 
 def _check_order(items: list[dict], length: int) -> None:
