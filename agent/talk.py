@@ -23,23 +23,24 @@ def talk(
 ) -> int:
     """Answer the new messages. If there were any, stay for the rest of the conversation; otherwise leave at once.
     Returns how many messages were answered."""
-    started = last_heard = clock()
+    started = clock()
+    last_heard = None  # when the owner last wrote
     answered = 0
     pause = PAUSE
     while True:
         try:
             for message in chat.new_messages():
+                last_heard = clock()
                 chat.reply(answer(message))
                 answered += 1
-                last_heard = clock()
                 log.info("answered message %s", message.id)
             pause = PAUSE
         except Unreachable as reason:
-            if not answered:
+            if last_heard is None:
                 raise  # nobody is waiting: the next check will try again
             pause = min(pause * 2, LONGEST_PAUSE)
             log.warning("next look at the chat in %s seconds: %s", pause, reason)
         now = clock()
-        if not answered or now - last_heard > QUIET or now - started > LONGEST:
+        if last_heard is None or now - last_heard > QUIET or now - started > LONGEST:
             return answered
         sleep(pause)

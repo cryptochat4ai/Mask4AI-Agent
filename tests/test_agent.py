@@ -34,6 +34,7 @@ class ScriptedChat:
 
     def __init__(self, *looks):
         self.looks, self.looked, self.replies, self.now, self.pauses = list(looks), 0, [], 0.0, []
+        self.lost_replies = 0
 
     def new_messages(self):
         found = self.looks[self.looked] if self.looked < len(self.looks) else []
@@ -44,6 +45,9 @@ class ScriptedChat:
             yield Message(self.looked, text, forwarded=False)
 
     def reply(self, text):
+        if self.lost_replies:
+            self.lost_replies -= 1
+            raise Unreachable("no answer")
         self.replies.append(text)
 
     def sleep(self, seconds):
@@ -76,6 +80,13 @@ class Talk(unittest.TestCase):
         with self.assertLogs("agent.talk", "WARNING"):
             self.assertEqual(chat.talk(), 2)
         self.assertEqual(chat.pauses[:8], [2, 4, 8, 16, 32, LONGEST_PAUSE, LONGEST_PAUSE, PAUSE])
+
+    def test_a_lost_reply_does_not_end_the_conversation(self):
+        chat = ScriptedChat(["ping"], ["ping"])
+        chat.lost_replies = 1
+        with self.assertLogs("agent.talk", "WARNING"):
+            self.assertEqual(chat.talk(), 1)
+        self.assertEqual(chat.replies, ["pong"])
 
     def test_a_check_without_a_server_ends(self):
         self.assertRaises(Unreachable, ScriptedChat(Unreachable).talk)

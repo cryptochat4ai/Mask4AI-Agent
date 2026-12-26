@@ -89,6 +89,8 @@ class OwnerChat:
             raise CannotOpen("it uses another kind of encryption")
         if row["peer_kv"] != self._owner_key.version:
             raise CannotOpen("the owner's key has changed since the agent met them")
+        if row["kv"] not in self._account.keys:
+            raise CannotOpen("it is for a key that the agent does not have")
         nonce, sealed = base64url.decode(row["nonce"]), base64url.decode(row["ciphertext"])
         envelope = json.loads(self._account.keys[row["kv"]].open(nonce, sealed, writer=self._owner_key))
         if (envelope["from"], envelope["to"]) != (self._owner_name, self._account.username):
