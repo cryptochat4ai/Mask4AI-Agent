@@ -1,0 +1,13 @@
+# Accounts, keys and logs never belong in the repo
+account.json
+memory.json
+.env*
+*.pem
+*.key
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
