@@ -119,8 +119,8 @@ subject = "Chiavi per sabato sera"
 text = """
 Buongiorno,
 
-sabato finisco le pulizie alle 16 e torno alle 23 per dare le chiavi a Emily Carter. Se il suo volo ritarda, mi può \
-chiamare al +39 301 234 5678?
+sabato finisco le pulizie alle 16 e torno alle 23 per dare le chiavi a Emily Carter. Se il suo volo ritarda, per \
+favore mi chiami al +39 301 234 5678.
 
 Grazie,
 Giulia Rinaldi
@@ -131,8 +131,8 @@ Subject: Chiavi per sabato sera
 
 Buongiorno,
 
-sabato finisco le pulizie alle 16 e torno alle 23 per dare le chiavi a [NAME_3]. Se il suo volo ritarda, mi può \
-chiamare al [PHONE_3]?
+sabato finisco le pulizie alle 16 e torno alle 23 per dare le chiavi a [NAME_3]. Se il suo volo ritarda, per \
+favore mi chiami al [PHONE_3].
 
 Grazie,
 [NAME_4]
