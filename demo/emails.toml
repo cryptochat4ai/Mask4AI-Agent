@@ -1,0 +1,214 @@
+# The demo: somebody rents out a house in Italy. The guests write in English, the people who look after the house write
+# in Italian, and Mask4AI Agent reads the emails for the owner.
+#
+# `text` is what arrives, and what the owner reads. `masked` is what Claude sees: `python -m demo.check` asks the masking
+# engine and tells whether it is still so.
+#
+# People, companies, streets and bank accounts are made up. The UK phone numbers are among those that Ofcom keeps for TV
+# and radio drama; the Italian one starts with 30, which the numbering plan keeps for future use.
+#
+# The emails were written for the demo, so that masking gets everything right. They show how the agent works, not how
+# well the engine does: in real emails it can miss something.
+
+[labels]
+NAME_1 = "Daniel O'Connor"
+NAME_2 = "Paola Bernardi"
+NAME_3 = "Emily Carter"
+NAME_4 = "Giulia Rinaldi"
+NAME_5 = "Sophie Bennett"
+NAME_6 = "Stefano Orlandi"
+PHONE_1 = "+44 20 7946 0958"
+PHONE_2 = "+44 20 7946 0321"
+PHONE_3 = "+39 301 234 5678"
+EMAIL_1 = "emily.carter@example.com"
+ADDRESS_1 = "27 Larkspur Terrace"
+ADDRESS_2 = "Via dell'Airone Bianco 14"
+COMPANY_1 = "Larkmoor Travel Ltd"
+COMPANY_2 = "Termoidraulica Bassarno S.r.l."
+IBAN_1 = "IT35 A999 9902 8000 0000 0123 456"
+IBAN_2 = "IT06 G999 9902 8000 0000 0654 321"
+
+[[email]]
+from = "Daniel O'Connor"
+subject = "Signed contract for June"
+text = """
+Hello,
+
+I have signed the rental contract for the house, from 5 to 19 June. I will pay the deposit of 800 euros tomorrow.
+
+Can we speak on Tuesday about the keys? My number is +44 20 7946 0958.
+
+For the invoice, my address is 27 Larkspur Terrace, Bristol.
+
+Kind regards,
+Daniel O'Connor
+"""
+masked = """
+From: [NAME_1]
+Subject: Signed contract for June
+
+Hello,
+
+I have signed the rental contract for the house, from 5 to 19 June. I will pay the deposit of 800 euros tomorrow.
+
+Can we speak on Tuesday about the keys? My number is [PHONE_1].
+
+For the invoice, my address is [ADDRESS_1], Bristol.
+
+Kind regards,
+[NAME_1]
+"""
+
+[[email]]
+from = "Paola Bernardi"
+subject = "Contratto di giugno da registrare"
+text = """
+Buongiorno,
+
+per registrare il contratto di Daniel O'Connor mi serve il suo indirizzo di casa. Me lo può mandare entro venerdì?
+
+La registrazione costa 67 euro.
+
+Cordiali saluti,
+Paola Bernardi
+"""
+masked = """
+From: [NAME_2]
+Subject: Contratto di giugno da registrare
+
+Buongiorno,
+
+per registrare il contratto di [NAME_1] mi serve il suo indirizzo di casa. Me lo può mandare entro venerdì?
+
+La registrazione costa 67 euro.
+
+Cordiali saluti,
+[NAME_2]
+"""
+
+[[email]]
+from = "Emily Carter"
+subject = "We arrive late on Saturday"
+text = """
+Hello,
+
+Our flight lands at 21:40 on Saturday, so we will be at the house at about 23:00. Can somebody wait for us with the keys?
+
+My number is +44 20 7946 0321, or you can write to emily.carter@example.com.
+
+Thank you,
+Emily Carter
+"""
+masked = """
+From: [NAME_3]
+Subject: We arrive late on Saturday
+
+Hello,
+
+Our flight lands at 21:40 on Saturday, so we will be at the house at about 23:00. Can somebody wait for us with the keys?
+
+My number is [PHONE_2], or you can write to [EMAIL_1].
+
+Thank you,
+[NAME_3]
+"""
+
+[[email]]
+from = "Giulia Rinaldi"
+subject = "Chiavi per sabato sera"
+text = """
+Buongiorno,
+
+sabato finisco le pulizie alle 16 e torno alle 23 per dare le chiavi a Emily Carter. Se il suo volo ritarda, mi può \
+chiamare al +39 301 234 5678?
+
+Grazie,
+Giulia Rinaldi
+"""
+masked = """
+From: [NAME_4]
+Subject: Chiavi per sabato sera
+
+Buongiorno,
+
+sabato finisco le pulizie alle 16 e torno alle 23 per dare le chiavi a [NAME_3]. Se il suo volo ritarda, mi può \
+chiamare al [PHONE_3]?
+
+Grazie,
+[NAME_4]
+"""
+
+[[email]]
+from = "Sophie Bennett"
+subject = "Payment for the September group"
+text = """
+Hello,
+
+We have sent 1,250 euros for the September group to your account IT35 A999 9902 8000 0000 0123 456. Please tell me \
+when the money arrives.
+
+One more question: can the group leave its bags at the house until 17:00 on the last day?
+
+Best regards,
+Sophie Bennett
+Account Manager
+Larkmoor Travel Ltd
+"""
+masked = """
+From: [NAME_5]
+Subject: Payment for the September group
+
+Hello,
+
+We have sent 1,250 euros for the September group to your account [IBAN_1]. Please tell me when the money arrives.
+
+One more question: can the group leave its bags at the house until 17:00 on the last day?
+
+Best regards,
+[NAME_5]
+Account Manager
+[COMPANY_1]
+"""
+
+[[email]]
+from = "Stefano Orlandi"
+subject = "Caldaia riparata"
+text = """
+Buongiorno,
+
+ho cambiato la pompa della caldaia nella casa di Via dell'Airone Bianco 14, a Fiesole. Adesso l'acqua calda funziona.
+
+Il conto è di 240 euro, da pagare a Termoidraulica Bassarno S.r.l. sull'IBAN IT06 G999 9902 8000 0000 0654 321.
+
+Cordiali saluti,
+Stefano Orlandi
+Termoidraulica Bassarno S.r.l.
+"""
+masked = """
+From: [NAME_6]
+Subject: Caldaia riparata
+
+Buongiorno,
+
+ho cambiato la pompa della caldaia nella casa di [ADDRESS_2], a Fiesole. Adesso l'acqua calda funziona.
+
+Il conto è di 240 euro, da pagare a [COMPANY_2] sull'IBAN [IBAN_2].
+
+Cordiali saluti,
+[NAME_6]
+[COMPANY_2]
+"""
+
+# What the owner asks in the chat. The names in a request get the same labels as in the emails.
+
+[[request]]
+text = "Summarize today's emails"
+masked = "Summarize today's emails"
+
+[[request]]
+text = "Di cosa ha bisogno Paola?"
+masked = "Di cosa ha bisogno [NAME_2]?"
+
+[[request]]
+text = "Reply to Daniel: yes, Tuesday at 10 is fine"
+masked = "Reply to [NAME_1]: yes, Tuesday at 10 is fine"

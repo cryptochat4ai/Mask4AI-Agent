@@ -8,7 +8,6 @@ Everything it needs is in one folder, `~/.mask4ai` (or the one in MASK4AI_FOLDER
 """
 
 import logging
-import os
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -18,6 +17,7 @@ from .cc4.account import Account
 from .cc4.chat import NoOwner, OwnerChat
 from .cc4.memory import Memory
 from .cc4.server import Refused, Server, Unreachable
+from .folder import agent_folder
 from .only_one import only_one
 from .private_file import NotPrivate
 from .talk import talk
@@ -26,7 +26,7 @@ log = logging.getLogger(__name__)
 
 
 def main() -> int:
-    folder = Path(os.environ.get("MASK4AI_FOLDER") or Path.home() / ".mask4ai")
+    folder = agent_folder()
     if not (folder / "account.json").exists():
         print(f"The agent needs a CryptoChat4AI account of its own: {folder / 'account.json'} is missing.")
         return 1

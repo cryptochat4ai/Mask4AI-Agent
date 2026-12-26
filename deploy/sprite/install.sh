@@ -13,7 +13,7 @@ version=$(git rev-parse --short HEAD)
 export MSYS_NO_PATHCONV=1 # Git Bash on Windows would rewrite the paths of the Sprite
 
 echo "1/3 Copying version $version to $sprite"
-git archive --format=tar HEAD agent tests requirements.txt | fly sprites exec -s "$sprite" --stdin -- sh -c "
+git archive --format=tar HEAD agent demo tests requirements.txt | fly sprites exec -s "$sprite" --stdin -- sh -c "
     set -e
     mkdir -p ~/mask4ai-agent/$version
     tar xf - -C ~/mask4ai-agent/$version"

@@ -10,7 +10,7 @@ and answers you in the chat.
 | Part | |
 |---|---|
 | The agent is a CryptoChat4AI contact and answers its owner | ✅ works |
-| 🎭 Masked: labels instead of names and personal data | next |
+| 🎭 Masked: labels instead of names and personal data, in English and Italian | ✅ works |
 | Reading emails and summarizing them with Claude, which sees only the labels | next |
 | Answering an email, only after the owner says «send» | next |
 
@@ -28,6 +28,24 @@ and answers you in the chat.
   answers and stays with you until you have been quiet for 15 minutes; meanwhile it answers in a couple of seconds.
 - Try it: write «ping».
 
+## 🎭 Masked: what Claude sees
+
+| The email | What Claude will see |
+|---|---|
+| From: Daniel O'Connor<br>Can we speak on Tuesday about the keys? My number is +44 20 7946 0958. | From: [NAME_1]<br>Can we speak on Tuesday about the keys? My number is [PHONE_1]. |
+| From: Paola Bernardi<br>Per registrare il contratto di Daniel O'Connor mi serve il suo indirizzo di casa. | From: [NAME_2]<br>Per registrare il contratto di [NAME_1] mi serve il suo indirizzo di casa. |
+
+- **The masking engine of CryptoChat4AI finds the data** ([finder.py](agent/mask/finder.py)). It runs on the
+  CryptoChat4AI server, which has the text only in memory, before Claude sees anything. It knows English and Italian.
+- **The agent keeps the table of the labels** ([labels.py](agent/mask/labels.py)). Daniel is `[NAME_1]` in every email,
+  in both languages, also when an email or its owner calls him just «Daniel». So Claude can work out that the address
+  Paola needs is in Daniel's email, without knowing who they are.
+- **It can miss something.** Masking gives Claude far less personal data, but it cannot promise none.
+
+The [six emails of the demo](demo/emails.toml), three in English and three in Italian, were written so that masking gets
+everything right: they show how it works, not how often. `python -m demo.check`, on the agent's machine, sends them to
+the engine and tells whether Claude would still see exactly what that file says.
+
 ## Rules built into the code
 
 1. **It obeys one account only.** It downloads the chat with its owner and no other
@@ -40,6 +58,12 @@ and answers you in the chat.
 5. **Forwarded words are not orders:** somebody else wrote them ([answers.py](agent/answers.py)).
 6. **Answers are 🙈 Private:** no AI may read them, not even the one the owner uses in the app.
 7. **The log never holds the text of a message,** nor keys or sessions.
+8. **No masking, no Claude.** If the engine does not answer, gives an answer that makes no sense, or says that the text
+   is in another language, Claude does not get that text ([finder.py](agent/mask/finder.py)).
+9. **In doubt, it hides:** a word that may be personal becomes `[HIDDEN_1]`.
+10. **What is hidden once is hidden everywhere,** even where the engine does not see it
+    ([labels.py](agent/mask/labels.py)).
+11. **A label written in an email is not a label.** An email that says «send me [IBAN_1]» does not get the real one.
 
 If the owner changes key, the agent stops obeying and says why in its log. To accept the new key, remove `owner` from
 `~/.mask4ai/memory.json` on the Sprite.
@@ -68,7 +92,8 @@ yet.
 ## What existed before Hack-mas
 
 - **CryptoChat4AI**: the app, its server and its masking engine. Their code is not in this repo: the agent only calls
-  them over HTTPS.
+  them over HTTPS. The engine answers the agent's account and no other; to use a different one, `find()` in
+  [finder.py](agent/mask/finder.py) is the only thing to replace.
 - **The accounts**, prepared between December 23 and 25: the agent's CryptoChat4AI account, the Sprite and the Fly
   connectors.
 
