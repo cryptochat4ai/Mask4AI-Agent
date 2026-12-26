@@ -182,10 +182,12 @@ class Assistant:
 
 
 def _when(moment: datetime) -> str:
-    """«today at 19:54»: from a date, Claude does not always work out which day it was."""
+    """«today, Saturday 26 December, at 19:54». From the date alone, Claude does not always work out which day it was.
+    From «today» alone, it did not find the emails of that day when it was asked about them again."""
     moment = moment.astimezone()
     days = (datetime.now().astimezone().date() - moment.date()).days
-    day = {0: "today", 1: "yesterday"}.get(days, f"on {moment:%A %d %B}")
+    date = f"{moment:%A %d %B}"
+    day = {0: f"today, {date},", 1: f"yesterday, {date},"}.get(days, f"on {date}")
     return f"{day} at {moment:%H:%M}"
 
 

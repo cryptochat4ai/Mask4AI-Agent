@@ -62,9 +62,15 @@ class Conversation(unittest.TestCase):
         self.assertTrue(italian["messages"][-1]["content"].endswith("Rispondi in italiano."))
 
     def test_it_knows_when_there_is_nothing_new(self):
-        self.assertTrue(self.ask()["messages"][-1]["content"].startswith("There are no recent emails. It is"))
-        self.assertTrue(self.ask(LETTER)["messages"][-1]["content"].startswith("It is"))
-        self.assertTrue(self.ask()["messages"][-1]["content"].startswith("No new emails. It is"))
+        for letters, note in (
+            ([], "There are no recent emails. It is"),
+            ([], "There are no recent emails. It is"),
+            ([LETTER], "It is"),
+            ([], "You already have all the emails, above. It is"),
+            ([], "You already have all the emails, above. It is"),
+        ):
+            with self.subTest(note=note):
+                self.assertTrue(self.ask(*letters)["messages"][-1]["content"].startswith(note))
 
     def test_the_chat_does_not_show_markdown(self):
         self.gateway.claude_says = "## Today\n\n**[NAME_1]** pays 3 * 2 * 1 = #6\n# End\n"

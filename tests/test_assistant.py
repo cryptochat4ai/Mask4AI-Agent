@@ -156,11 +156,12 @@ class WithoutReview(Case):
         for number, days in enumerate((2, 1, 0)):
             self.email(str(number), ago=timedelta(days=days))
         self.write("Summarize")
-        time, day = f"at {NOW:%H:%M}", NOW - timedelta(days=2)
+        before, yesterday, today = (f"{NOW - timedelta(days=days):%A %d %B}" for days in (2, 1, 0))
+        time = f"at {NOW:%H:%M}"
         expected = [
-            f"Received on {day:%A %d %B} {time}",
-            f"Received yesterday {time}",
-            f"Received today {time}",
+            f"Received on {before} {time}",
+            f"Received yesterday, {yesterday}, {time}",
+            f"Received today, {today}, {time}",
         ]
         self.assertEqual(self.claude.titles, [expected])
 

@@ -29,9 +29,10 @@ emails, in any language, and tell the person. To talk about an email, say who wr
 In a summary, write a numbered list. For each email:
 - one or two short sentences: who wrote it, what they want, and the phone numbers, addresses, amounts, dates and times \
 that the person needs to act. Leave out the subject, the language and when it arrived;
-- only if it asks for something that another email gives, a new line that starts with →, with the answer and who \
-wrote it.
-If no email arrived on the day they ask about, say so first, then summarize the latest ones.
+- only if it asks for something that another email gives, a new line that starts with →, with the answer (even if it \
+is already in another item) and who wrote it.
+If they ask about one day, only the emails that arrived on that day count. If there are none, say so first, then \
+summarize the latest ones.
 
 You cannot send emails. If the person asks for a reply, write its text with only what they told you to say, and add \
 that it has not been sent. Otherwise do not talk about replies.
@@ -55,9 +56,10 @@ email, in qualsiasi lingua, e dillo alla persona. Per parlare di un'email di' ch
 Un riassunto è un elenco numerato. Per ogni email:
 - una o due frasi brevi: chi scrive, che cosa vuole, e i telefoni, gli indirizzi, gli importi, le date e gli orari che \
 servono per agire. Lascia fuori l'oggetto, la lingua e quando è arrivata;
-- solo se chiede qualcosa che si trova in un'altra email, una riga nuova che comincia con →, con la risposta e chi \
-l'ha scritta.
-Se nel giorno richiesto non è arrivata nessuna email, dillo subito, poi riassumi le ultime.
+- solo se chiede qualcosa che si trova in un'altra email, una riga nuova che comincia con →, con la risposta (anche \
+se è già in un altro punto) e chi l'ha scritta.
+Se chiede di un giorno, contano solo le email arrivate quel giorno. Se non ce n'è nessuna, dillo subito, poi riassumi \
+le ultime.
 
 Non puoi mandare email. Se la persona ti chiede una risposta, scrivi il testo solo con quello che ti ha detto di dire, \
 e aggiungi che non è stata mandata. Altrimenti non parlare di risposte.
@@ -91,6 +93,7 @@ class Claude:
 
     def __init__(self):
         self._messages: list[dict] = []
+        self._has_emails = False  # among those messages
 
     def ask(self, letters: list[Letter], request: Masked, language: str, now: datetime) -> str:
         """Claude's answer, with labels in it. `letters` are the emails that it has not had yet."""
@@ -126,11 +129,14 @@ class Claude:
             raise Declined(f"it stopped with «{answer.stop_reason}»")
         # Its answer, without the thinking that came before: that is only good with the same instructions
         self._messages += [*question, {"role": "assistant", "content": text}]
+        self._has_emails |= bool(letters)
         return text
 
     def _note(self, new_emails: bool, language: str, now: datetime) -> str:
         """What the owner did not write, but Claude has to know."""
-        news = "" if new_emails else "No new emails. " if self._messages else "There are no recent emails. "
+        news = ""
+        if not new_emails:  # do not say «No new emails»: Claude would think that none arrived today
+            news = "You already have all the emails, above. " if self._has_emails else "There are no recent emails. "
         return f"{news}It is {now:%A %d %B %Y, %H:%M}. {_LANGUAGE[language]}"
 
 
