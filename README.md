@@ -85,8 +85,9 @@ Claude sees neither account number, but the real bill has `[IBAN_2]` and this em
 enough. In our tests Claude warned the owner every time, in both languages.
 
 At first, though, the answer to «Which IBAN do I pay the boiler to?» was the new one, about one time in three, with the
-warning after it. Now Claude is told that the latest email is not always the right one: in 136 answers it gave both
-accounts and said to check before paying. Another trick may work better: that is why it has no tools (rule 6).
+warning after it. Now Claude is told that the latest email is not always the right one, and not to choose: in the last
+100 answers it never gave the new one as the right one, and always said to check before paying. Another trick may work
+better: that is why it has no tools (rule 6).
 
 ## Rules built into the code
 
@@ -123,8 +124,8 @@ accounts and said to check before paying. Another trick may work better: that is
 
 **What is open to the internet**
 
-16. **One address of the Sprite, and it is only a doorbell.** Whoever knows the secret code in it can make the agent look
-    at its own chat, and nothing else ([doorbell.py](agent/doorbell.py)).
+16. **One address of the Sprite, and it is only a doorbell.** Whoever knows the secret code in it can make the agent
+    look at its own chat, and nothing else ([doorbell.py](agent/doorbell.py)).
 17. **Notifications give nothing away.** They say who wrote, never what, and they are sealed for a key that nobody has:
     the agent only needs the ring ([notifications.py](agent/cc4/notifications.py)).
 

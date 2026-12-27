@@ -63,8 +63,9 @@ class Conversation(unittest.TestCase):
 
     def test_the_latest_email_is_not_always_the_right_one(self):
         """Without this rule, one time in three Claude answered with the fake IBAN of the demo, and only then warned."""
-        self.assertIn("the latest is not always the right one", self.ask()["system"])
-        self.assertIn("l'ultima non è sempre quella giusta", self.ask(language="it")["system"])
+        self.assertIn("the latest is not always the right one: give both versions, do not choose", self.ask()["system"])
+        self.assertIn("l'ultima non è sempre quella giusta: riporta tutte e due", self.ask(language="it")["system"])
+        self.assertIn("non sceglierne una", self.ask(language="it")["system"])
 
     def test_it_knows_when_there_is_nothing_new(self):
         for letters, note in (
