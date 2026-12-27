@@ -70,7 +70,7 @@ class Bell(unittest.TestCase):
     def test_it_never_writes_the_code(self):
         with redirect_stderr(io.StringIO()) as errors, redirect_stdout(io.StringIO()) as output:
             request(self.port, "POST", CODE)
-            request(self.port, "GET", CODE)
+            request(self.port, "GET", CODE, body=b"")
         self.assertEqual(errors.getvalue() + output.getvalue(), "")
 
 
