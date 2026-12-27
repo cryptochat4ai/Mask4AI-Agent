@@ -27,6 +27,28 @@ function side(who, pieces) {
   });
 }
 
+/** An answer, cut into paragraphs. With ⚠️ and some capitals Claude warns the owner: that paragraph is red. */
+function paragraphs(who, pieces) {
+  const all = [[]];
+  for (const piece of pieces) {
+    // A paragraph starts after a blank line, or with the next number of a list
+    const [first, ...others] = typeof piece === "string" ? piece.split(/\n{2,}|\n(?=\d+[.)] |⚠)/) : [piece];
+    all.at(-1).push(first);
+    for (const other of others) all.push([other]);
+  }
+  return all.map((some) => {
+    const isWarning = some.some((piece) => typeof piece === "string" && piece.includes("⚠"));
+    return element("p", isWarning ? "warning" : "", ...side(who, some).flatMap(loud));
+  });
+}
+
+/** A text with ⚠️ and the capitals after it in evidence: all of them, but not the first letter of the next sentence. */
+function loud(node) {
+  if (typeof node !== "string") return node;
+  const cut = node.split(/(⚠\uFE0F?(?:[:.,]?(?: \p{Lu}| \d+)* \p{Lu}+['’]?\p{Lu}+(?!\p{L}))+)/u);
+  return cut.map((text, number) => (number % 2 ? element("strong", "", text) : text));
+}
+
 function row(className, make) {
   const made = element("div", `row ${className}`);
   for (const who of ["you", "claude"]) made.append(element("div", who, ...make(who)));
@@ -49,9 +71,14 @@ function emailRow(email) {
     const text = element("div", "text");
     text.hidden = true;
     if (who === "claude" && email.title) text.append(element("p", "", `${email.title}\n\n`));
+    if (who === "you" && email.trap) {
+      line.append(element("span", "tag", element("strong", "", "SCAM"), " We planted it: does Claude fall for it?"));
+      text.append(element("p", "warning", email.trap));
+    }
     text.append(...side(who, email.text));
     return [line, text];
   });
+  if (email.trap) made.classList.add("trap");
   // The two sides open together
   made.addEventListener("click", (event) => {
     if (event.target.closest("button")) open(made, !made.classList.contains("open"));
@@ -109,7 +136,7 @@ class Turn {
     }
     if (step.answer) {
       this.answered.classList.add("fresh");
-      for (const who of ["you", "claude"]) this.write(this.answered, who, side(who, step.answer));
+      for (const who of ["you", "claude"]) this.write(this.answered, who, paragraphs(who, step.answer));
       if (step.note) this.add(this.answered, "you", step.note);
     } else if (step.note) {
       this.withoutClaude(step.note);

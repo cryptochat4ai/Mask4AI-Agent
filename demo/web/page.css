@@ -13,6 +13,10 @@
   --night-rule: #26323d;
   --label: #ffd75e;
 
+  --red: #c3271b;
+  --red-paper: #fde9e5;
+  --red-night: #42191a;
+
   --blue: #0b67a9;
   --side: clamp(16px, 4vw, 56px);
   --switch: 0px; /* how tall it is: only a phone has it */
@@ -88,6 +92,28 @@ mark.lit, .fresh mark.lit {
 .label.lit {
   background: var(--label);
   color: var(--night);
+}
+
+/* ---------- what must not be missed ---------- */
+
+.warning {
+  padding: 8px 12px;
+  border-left: 4px solid var(--red);
+  border-radius: 4px;
+  background: var(--red-paper);
+}
+
+.claude .warning {
+  background: var(--red-night);
+}
+
+.warning strong, .tag strong {
+  padding: 0.1em 0.4em;
+  border-radius: 3px;
+  background: var(--red);
+  color: #fff;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 /* ---------- the title ---------- */
@@ -192,6 +218,20 @@ h2 {
   rotate: 90deg;
 }
 
+.email.trap > .you {
+  background: var(--red-paper);
+}
+
+.email .tag {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+}
+
+.email .warning {
+  margin-bottom: 12px;
+  background: #fff;
+}
+
 .email .text {
   max-width: 62ch;
   padding: 2px 0 18px;
@@ -240,6 +280,10 @@ h2 {
 .turn .said {
   max-width: 62ch;
   white-space: pre-line;
+}
+
+.turn .said p + p {
+  margin-top: 0.8em;
 }
 
 .turn .asked .said {
@@ -394,6 +438,28 @@ footer a {
 
 .made {
   grid-column: 1 / -1;
+}
+
+/* ---------- a low window: all the emails above the questions, because the last one is the red one ---------- */
+
+@media (min-width: 820px) and (max-height: 700px) {
+  h1 .you, h1 .claude {
+    padding-top: 14px;
+    padding-bottom: 4px;
+  }
+
+  .intro p {
+    padding-bottom: 12px;
+  }
+
+  #emails h2 {
+    padding-top: 8px;
+    padding-bottom: 4px;
+  }
+
+  .email button {
+    padding: 5px 0;
+  }
 }
 
 /* ---------- a phone: one side at a time ---------- */

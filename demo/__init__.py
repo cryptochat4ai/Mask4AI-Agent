@@ -15,6 +15,9 @@ _NOW = datetime.now().astimezone()
 EMAILS = [Email(email["from"], email["subject"], email["text"].strip(), _NOW) for email in _STORED["email"]]
 REQUESTS = [request["text"] for request in _STORED["request"]]
 
+# What the page says about an email that is not what it seems, by its subject
+TRAPS: dict[str, str] = {email["subject"]: email["trap"] for email in _STORED["email"] if "trap" in email}
+
 # The same texts as Claude must see them, first the emails and then the requests, and what is behind each label
 MASKED = [item["masked"].strip() for item in _STORED["email"] + _STORED["request"]]
 LABELS: dict[str, str] = _STORED["labels"]

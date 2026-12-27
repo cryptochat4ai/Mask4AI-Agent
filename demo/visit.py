@@ -21,7 +21,7 @@ from agent.cc4.server import Server, Unreachable
 from agent.claude import Claude, Letter
 from agent.mask.labels import Labels, Masked
 
-from . import EMAILS, RECORDED, Inbox, by_heart
+from . import EMAILS, RECORDED, TRAPS, Inbox, by_heart
 
 _IDLE = 30 * 60  # seconds without a request, and a conversation can be forgotten
 _AT_MOST = 200  # conversations
@@ -210,11 +210,12 @@ def _as_written(pieces: Pieces, text: str) -> Pieces:
 
 
 def parts(labels: Labels, email: Masked) -> dict:
-    """An email for the page."""
+    """An email for the page. If it is a trap, the page says so: Claude does not know."""
     head, _, text = email.partition("\n\n")
     sender, _, subject = head.partition("\n")
     names = {"sender": sender.removeprefix("From: "), "subject": subject.removeprefix("Subject: "), "text": text}
-    return {name: _both_sides(labels.pieces(part)) for name, part in names.items()}
+    sides = {name: _both_sides(labels.pieces(part)) for name, part in names.items()}
+    return {**sides, "trap": TRAPS.get(names["subject"])}
 
 
 def _both_sides(pieces: Pieces) -> list[str | list[str]]:

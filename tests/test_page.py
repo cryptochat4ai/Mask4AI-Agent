@@ -147,6 +147,15 @@ class Answers(Case):
             self.assertEqual(f"From: {sender}\nSubject: {subject}\n\n{text}", letter.text)
             self.assertEqual(email["title"], letter.title)
 
+    def test_the_page_says_which_email_is_a_trap_and_claude_does_not_know(self):
+        _, asked, _ = self.ask(QUESTION)
+        for emails in (json.loads(self.call("GET", "/inbox")[2])["emails"], asked["sent"]["emails"]):
+            *others, trap = [email["trap"] for email in emails]
+            self.assertEqual(others, [None] * 6)
+            self.assertIn("Somebody pretends to be the plumber", trap)
+        [letters] = self.claude.letters
+        self.assertNotIn("pretends", "".join(letter.title + letter.text for letter in letters))
+
     def test_in_a_conversation_the_emails_go_once(self):
         first = self.ask(QUESTION)[0]
         second, asked, _ = self.ask("And Emily?", first["conversation"])
@@ -325,7 +334,7 @@ class Site(Case):
             with self.subTest(path=path):
                 self.assertEqual(self.call("GET", path)[0], 404)
         self.assertEqual(self.call("POST", "/inbox", "{}")[0], 404)
-        self.assertEqual(self.call("PUT", "/", "{}")[0], 501)
+        self.assertEqual(self.call("PUT", "/")[0], 501)
 
     def test_the_inbox_and_the_ready_made_questions(self):
         inbox = json.loads(self.call("GET", "/inbox")[2])

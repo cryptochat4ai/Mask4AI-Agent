@@ -39,6 +39,13 @@ class Demo(unittest.TestCase):
             with self.subTest(request=request):
                 self.assertLessEqual(set(re.findall(r"\[([A-Z_]+_\d+)\]", answer)), set(demo.LABELS))
 
+    def test_only_the_answers_about_the_trap_have_a_warning(self):
+        warning = "⚠️ LIKELY SCAM: DO NOT PAY"  # with ⚠️ and capitals, the page makes it red
+        summary, paola, boiler, emily = demo.RECORDED.values()
+        self.assertTrue(boiler.startswith(warning))
+        self.assertEqual([item[0] for item in summary.split("\n\n") if warning in item], ["7"])
+        self.assertEqual("".join((summary, paola, boiler, emily)).count("⚠"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
