@@ -4,6 +4,9 @@ A contact in your [CryptoChat4AI](https://cryptochat4.ai) chat that reads your e
 personal data behind labels such as `[NAME_1]`, lets Claude work on the text with the labels, puts the real values back
 and answers you in the chat.
 
+**▶️ [Try it in your browser](https://mask4ai-bkjjp.sprites.app)**, on seven made-up emails: you see what you read
+next to what Claude sees. No account needed.
+
 > 🎄 Work in progress for [Hack-mas 2026](https://fly.io/hackmas), on a [Fly.io Sprite](https://fly.io/sprites). Each
 > part appears here when it works.
 
@@ -12,6 +15,7 @@ and answers you in the chat.
 | The agent is a CryptoChat4AI contact and answers its owner | ✅ works |
 | 🎭 Masked: labels instead of names and personal data, in English and Italian | ✅ works |
 | Reading emails and summarizing them with Claude, which sees only the labels | ✅ works |
+| A [demo page](#try-the-demo), to try all this without an account | ✅ works |
 | Answering an email, only after the owner says «send» | next |
 
 ## How it works
@@ -169,16 +173,12 @@ minutes at most.
 
 ## Try the demo
 
-**In a browser.** `python -m demo.page` opens a page at http://localhost:8080. On the left there is what you read, on
-the right what Claude sees of it. Without an agent on your computer, the ready-made questions get the answers that
-Claude gave when they were recorded, and the page says so.
+**In a browser**, at [mask4ai-bkjjp.sprites.app](https://mask4ai-bkjjp.sprites.app). The masking engine and Claude answer
+for real, also to your own questions. There is no inbox and no chat, and it sends no emails.
 
-On the Sprite of the agent the engine and Claude answer for real, also to your own questions. To open the page there to
-everybody:
-
-```
-deploy/sprite/page.sh <sprite>
-```
+- To open the page on the Sprite of your agent: `deploy/sprite/page.sh <sprite>`.
+- On your computer: `python -m demo.page`, then http://localhost:8080. Without an agent there, the ready-made questions
+  get the answers that Claude gave when they were recorded, and the page says so.
 
 **On the agent's machine**, in `~/mask4ai-agent/current`:
 

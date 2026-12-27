@@ -25,7 +25,7 @@ from . import EMAILS, RECORDED, Inbox, by_heart
 
 _IDLE = 30 * 60  # seconds without a request, and a conversation can be forgotten
 _AT_MOST = 200  # conversations
-_A_MINUTE = 15  # texts for the masking engine, which reads 30 for this account: the others are for the agent's owner
+_A_MINUTE = 20  # texts for the masking engine, which reads 30 for this account: the others are for the agent's owner
 
 _SPENT = "Claude has answered enough questions on this page for today."
 _SILENT = "Claude cannot be asked now."

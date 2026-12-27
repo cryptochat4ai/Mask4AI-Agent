@@ -340,7 +340,7 @@ class Site(Case):
         self.assertEqual(self.call("POST", "/ask", body, "text/plain")[0], 400, "a form of another site")
         with create_connection(("127.0.0.1", self.port), timeout=5) as visitor:
             visitor.sendall(b"POST /ask HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 5000\r\n\r\n")
-            self.assertIn(b" 400 ", visitor.recv(100), "it does not wait for a long text")
+            self.assertIn(b" 400 ", visitor.makefile("rb").read(), "it does not wait for a long text")
         self.assertEqual(self.claude.requests, [])
 
     def test_the_log_says_nothing_about_the_visitors(self):
