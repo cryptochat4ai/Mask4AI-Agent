@@ -79,7 +79,8 @@ class Case(unittest.TestCase):
 
     def open_page(self, account_file: str = "account.json") -> None:
         budget = visit.Budget(self.folder / "page.json", self.daily)
-        server = page.listen(visit.Visits(visit.Engine(self.folder / account_file), budget), "127.0.0.1", 0)
+        self.visits = visit.Visits(visit.Engine(self.folder / account_file), budget)
+        server = page.listen(self.visits, "127.0.0.1", 0)
         threading.Thread(target=server.serve_forever, args=[0.01], daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -178,7 +179,7 @@ class Answers(Case):
         code = self.ask(QUESTION)[0]["conversation"]
         self.assertIn("From: [NAME_1]", self.ask("show", code)[-1]["note"])
         self.ask("review on", code)
-        self.assertIn("Do I ask Claude?", self.ask(QUESTION, code)[-1]["note"])
+        self.assertIn("Do I ask Claude?", self.ask("Summarize today's emails", code)[-1]["note"])
         self.assertEqual(len(self.claude.requests), 1)
         self.assertEqual(self.ask("yes", code)[-1]["answer"], ["OK"])
         self.assertIn("answer", self.ask(QUESTION)[-1], "for another visitor nothing has changed")
@@ -282,6 +283,12 @@ class Limits(Case):
             self.clock.time.return_value += minutes * 60
             with self.subTest(minutes=minutes):
                 self.assertEqual(self.ask(QUESTION, code)[0]["conversation"] == code, goes_on)
+
+    def test_nor_does_it_stay_in_memory_when_its_visitor_has_left(self):
+        self.ask(QUESTION)
+        self.clock.time.return_value += 31 * 60
+        self.ask(QUESTION)
+        self.assertEqual(len(self.visits._open), 1)
 
     @patch.object(visit, "_AT_MOST", 2)
     def test_the_oldest_conversation_leaves_its_place(self):
