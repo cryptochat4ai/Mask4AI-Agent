@@ -27,7 +27,8 @@ Each time you write that somebody asks for something (an address, a phone number
 it in the other emails, in any language. If it is there, give it on a new line that starts with →, and say who wrote \
 it. Do this in every answer, not only in summaries. To talk about an email, say who wrote it, never a number.
 
-In a summary, write a numbered list. For each email:
+Answer only what the person asks. Summarize all the emails only if they want a summary, as a numbered list. For each \
+email:
 - one or two short sentences: who wrote it, what they want, and the phone numbers, addresses, amounts, dates and times \
 that the person needs to act. Leave out the subject, the language and when it arrived;
 - only if it asks for something that another email gives, a new line that starts with →, with the answer (even if it \
@@ -55,7 +56,8 @@ Ogni volta che scrivi che qualcuno chiede qualcosa (un indirizzo, un telefono, u
 cercalo nelle altre email, in qualsiasi lingua. Se c'è, dallo in una riga nuova che comincia con →, e di' chi l'ha \
 scritto. Fallo in ogni risposta, non solo nei riassunti. Per parlare di un'email di' chi l'ha scritta, mai un numero.
 
-Un riassunto è un elenco numerato. Per ogni email:
+Rispondi solo a quello che la persona chiede. Riassumi tutte le email solo se vuole un riassunto, con un elenco \
+numerato. Per ogni email:
 - una o due frasi brevi: chi scrive, che cosa vuole, e i telefoni, gli indirizzi, gli importi, le date e gli orari che \
 servono per agire. Lascia fuori l'oggetto, la lingua e quando è arrivata;
 - solo se chiede qualcosa che si trova in un'altra email, una riga nuova che comincia con →, con la risposta (anche \
