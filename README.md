@@ -32,8 +32,9 @@ You write «Summarize today's emails». Then the agent:
 3. sends the labels to Claude (Haiku 5.5), which answers with labels;
 4. puts the real values back and answers you, telling how many things it hid and that something can slip through.
 
-You talk to it in the app, like to any other contact: it has no page of its own. Between you and the agent the messages
-use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI chat.
+You talk to it in the app, like to any other contact: the [demo page](#try-the-demo) is only for trying it. Between you
+and the agent the messages use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI
+chat.
 
 The Sprite sleeps. When you write, CryptoChat4AI sends it a notification, as it does to a phone: the Sprite wakes up,
 and the agent answers and stays with you until you have been quiet for 15 minutes. New emails take it about ten seconds:
@@ -124,10 +125,13 @@ better: that is why it has no tools (rule 6).
 
 **What is open to the internet**
 
-16. **One address of the Sprite, and it is only a doorbell.** Whoever knows the secret code in it can make the agent
-    look at its own chat, and nothing else ([doorbell.py](agent/doorbell.py)).
+16. **A doorbell.** Whoever knows the secret code in its address can make the agent look at its own chat, and nothing
+    else ([doorbell.py](agent/doorbell.py)).
 17. **Notifications give nothing away.** They say who wrote, never what, and they are sealed for a key that nobody has:
     the agent only needs the ring ([notifications.py](agent/cc4/notifications.py)).
+18. **The demo page, only if you open it.** It has the made-up emails of the demo and never opens the agent's inbox or
+    chat. It does not save what its visitors write, and there is a limit to what Claude can cost in a day
+    ([page.py](demo/page.py)).
 
 If the owner changes key, the agent stops obeying and says why in its log. To accept the new key, remove `owner` from
 `~/.mask4ai/memory.json` on the Sprite.
@@ -165,15 +169,26 @@ minutes at most.
 
 ## Try the demo
 
-On the agent's machine, in `~/mask4ai-agent/current`:
+**In a browser.** `python -m demo.page` opens a page at http://localhost:8080. On the left there is what you read, on
+the right what Claude sees of it. Without an agent on your computer, the ready-made questions get the answers that
+Claude gave when they were recorded, and the page says so.
+
+On the Sprite of the agent the engine and Claude answer for real, also to your own questions. To open the page there to
+everybody:
+
+```
+deploy/sprite/page.sh <sprite>
+```
+
+**On the agent's machine**, in `~/mask4ai-agent/current`:
 
 - `python -m demo.check` sends the seven emails to the engine, and tells whether Claude would still see exactly what
   [emails.toml](demo/emails.toml) says;
 - `python -m demo.ask "Summarize today's emails"` also asks Claude, without the chat. It prints what the owner reads and
   what Claude saw.
 
-On your computer, `python -m demo.send <Gmail address> <the agent's inbox>` sends the seven emails for real, from a
-Gmail account made for tests. To send only the last one, add a `7`.
+**By email.** `python -m demo.send <Gmail address> <the agent's inbox>` sends the seven emails for real, from a Gmail
+account made for tests. To send only the last one, add a `7`.
 
 ## What existed before Hack-mas
 

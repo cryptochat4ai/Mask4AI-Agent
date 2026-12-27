@@ -7,7 +7,7 @@ from http.client import HTTPConnection, HTTPException, HTTPSConnection
 from http.cookies import SimpleCookie
 from urllib.parse import urlencode, urlsplit
 
-from .account import Account
+from .account import Account, SessionOnly
 
 log = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class Refused(Exception):
 
 
 class Server:
-    def __init__(self, account: Account):
+    def __init__(self, account: Account | SessionOnly):
         self._account = account
         address = urlsplit(account.site)
         if address.scheme == "https":
@@ -55,7 +55,7 @@ class Server:
         try:
             return self._exchange(method, path, body)
         except Refused as refusal:
-            if refusal.status != 401:
+            if refusal.status != 401 or isinstance(self._account, SessionOnly):
                 raise
         self._log_in()  # a session lasts 7 days
         return self._exchange(method, path, body)

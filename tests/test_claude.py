@@ -92,6 +92,15 @@ class Conversation(unittest.TestCase):
         self.gateway.claude_says = "Yes"
         self.assertEqual(len(self.ask()["messages"]), len(first) + 3)
 
+    def test_it_counts_what_it_costs(self):
+        says = {"content": [{"type": "text", "text": "Yes"}], "usage": {"input_tokens": 10_000, "output_tokens": 200}}
+        self.gateway.claude_says = says
+        self.ask(LETTER)
+        self.assertAlmostEqual(self.claude.cost, 0.0011)
+        self.gateway.claude_says = {**says, "stop_reason": "refusal"}
+        self.assertRaises(Declined, self.ask)
+        self.assertAlmostEqual(self.claude.cost, 0.0022)
+
     def test_when_claude_does_not_answer(self):
         self.gateway.claude_says = 403
         self.assertRaisesRegex(NoAnswer, "403", self.ask, LETTER)

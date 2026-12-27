@@ -220,6 +220,14 @@ class WithoutReview(Case):
             self.claude.says = Declined("refusal")
             self.assertIn("Claude did not want to", self.write("Summarize"))
 
+    def test_a_trouble_lasts_until_the_next_message(self):
+        self.claude.says = NoAnswer("busy")
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.write("Summarize")
+        self.assertEqual(self.assistant.trouble, "no answer")
+        self.write("ping")
+        self.assertIsNone(self.assistant.trouble)
+
     def test_if_claude_does_not_answer_the_next_request_brings_the_emails_again(self):
         self.email("Hello")
         self.claude.says = NoAnswer("busy")

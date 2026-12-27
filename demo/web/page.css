@@ -1,0 +1,525 @@
+/* Two sides, always: the light one is what the owner reads, the dark one is what Claude sees. */
+
+:root {
+  --paper: #fdfcf8;
+  --ink: #1b2127;
+  --soft: #59646e;
+  --rule: #e4e1d6;
+  --marker: #ffe27a;
+
+  --night: #101820;
+  --moon: #dde5ec;
+  --dim: #93a1ae;
+  --night-rule: #26323d;
+  --label: #ffd75e;
+
+  --blue: #0b67a9;
+  --side: clamp(16px, 4vw, 56px);
+  --switch: 0px; /* how tall it is: only a phone has it */
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  /* the two sides go down to the end of the page */
+  background: linear-gradient(90deg, var(--paper) 50%, var(--night) 50%);
+  color: var(--ink);
+  font: 16px/1.5 system-ui, "Segoe UI", Roboto, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+h1, h2, p {
+  margin: 0;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.you, .claude {
+  min-width: 0;
+  padding: 0 var(--side);
+  overflow-wrap: anywhere;
+}
+
+.you {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.claude {
+  background: var(--night);
+  color: var(--moon);
+}
+
+/* ---------- a value on one side, its label on the other ---------- */
+
+mark, .label {
+  border-radius: 3px;
+  transition: background-color 0.15s;
+}
+
+mark {
+  padding: 0 0.12em;
+  background: var(--marker);
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.label {
+  padding: 0.05em 0.25em;
+  background: rgb(255 215 94 / 0.13);
+  color: var(--label);
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+mark.lit, .fresh mark.lit {
+  background: #ffc21a;
+}
+
+.label.lit {
+  background: var(--label);
+  color: var(--night);
+}
+
+/* ---------- the title ---------- */
+
+h1 {
+  font-size: clamp(1.5rem, 3.1vw, 2.6rem);
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+h1 .you, h1 .claude {
+  padding-top: clamp(22px, 4vh, 44px);
+  padding-bottom: 10px;
+}
+
+.intro p {
+  padding-bottom: clamp(18px, 3vh, 30px);
+}
+
+.intro .you {
+  color: var(--soft);
+}
+
+.intro .claude {
+  color: var(--dim);
+}
+
+.intro .you strong {
+  color: var(--ink);
+}
+
+.intro .claude strong {
+  color: var(--moon);
+}
+
+/* ---------- the emails ---------- */
+
+h2 {
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+#emails h2 {
+  padding-top: 14px;
+  padding-bottom: 8px;
+  border-top: 1px solid var(--rule);
+}
+
+#emails h2.claude {
+  border-color: var(--night-rule);
+}
+
+.email > * {
+  border-top: 1px solid var(--rule);
+}
+
+.email > .claude {
+  border-color: var(--night-rule);
+}
+
+.email button {
+  display: grid;
+  grid-template-columns: 9.5em 1fr 1em;
+  gap: 0 12px;
+  align-items: baseline;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.email button > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.email .sender {
+  font-weight: 650;
+}
+
+.email .sender .label {
+  font-weight: 400;
+}
+
+.email .arrow {
+  color: var(--soft);
+  text-align: right;
+  transition: rotate 0.15s;
+}
+
+.email .claude .arrow {
+  color: var(--dim);
+}
+
+.email.open .arrow {
+  rotate: 90deg;
+}
+
+.email .text {
+  max-width: 62ch;
+  padding: 2px 0 18px;
+  white-space: pre-line;
+}
+
+/* ---------- the questions and the answers ---------- */
+
+.turn {
+  scroll-margin-top: var(--switch);
+}
+
+/* so that a question can go to the top as soon as it is asked */
+.turn:last-child {
+  min-height: calc(100svh - 7.6rem - var(--switch));
+}
+
+.turn .row > * {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.turn .asked > * {
+  border-top: 3px solid var(--rule);
+}
+
+.turn .asked > .claude {
+  border-color: var(--night-rule);
+}
+
+.turn .answered > * {
+  padding-top: 0;
+  padding-bottom: 26px;
+}
+
+.turn .who {
+  margin-bottom: 2px;
+  color: var(--soft);
+  font-size: 0.85rem;
+}
+
+.turn .claude .who {
+  color: var(--dim);
+}
+
+.turn .said {
+  max-width: 62ch;
+  white-space: pre-line;
+}
+
+.turn .asked .said {
+  font-size: 1.1rem;
+  font-weight: 650;
+}
+
+.turn .note {
+  max-width: 62ch;
+  margin-top: 12px;
+  color: var(--soft);
+  font-size: 0.85rem;
+  white-space: pre-line;
+}
+
+.turn .claude .note {
+  color: var(--dim);
+}
+
+.turn .recorded {
+  padding-left: 10px;
+  border-left: 3px solid var(--marker);
+}
+
+.waiting::after {
+  content: "";
+  display: inline-block;
+  width: 1.4em;
+  text-align: left;
+  animation: dots 1.2s steps(1) infinite;
+}
+
+@keyframes dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+
+/* The values come back: the marker passes over them */
+.fresh mark {
+  background: linear-gradient(var(--marker), var(--marker)) no-repeat left / 0 100%;
+  animation: marker 0.5s 0.15s ease-out forwards;
+}
+
+@keyframes marker {
+  to { background-size: 100% 100%; }
+}
+
+/* ---------- where to write ---------- */
+
+#ask {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  padding: 12px var(--side) 14px;
+  border-top: 1px solid #c9d3dc;
+  background: #eef3f7;
+}
+
+.ready, .own {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ready {
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+/* it takes the place of the words beside it */
+#again:not([hidden]) + strong {
+  display: none;
+}
+
+#questions {
+  display: contents;
+}
+
+#ask button {
+  flex: none;
+  padding: 8px 14px;
+  border: 1px solid #b4c4d1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0a5a94;
+  font: inherit;
+  cursor: pointer;
+}
+
+#ask button:hover {
+  border-color: var(--blue);
+}
+
+#ask button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+#ask button[type="submit"] {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+  font-weight: 650;
+}
+
+#ask small {
+  color: #5b6a76;
+}
+
+.own input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid #93a7b6;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.own input::placeholder {
+  color: #5b6a76;
+}
+
+:focus-visible {
+  outline: 3px solid #59b0ea;
+  outline-offset: 2px;
+}
+
+/* ---------- what this page is ---------- */
+
+footer {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px clamp(20px, 4vw, 48px);
+  padding: 28px var(--side) 36px;
+  background: #eef3f7;
+  color: #3a4650;
+  font-size: 0.92rem;
+}
+
+footer h2 {
+  margin-bottom: 4px;
+  color: var(--ink);
+}
+
+footer a {
+  color: #0a5a94;
+}
+
+.made {
+  grid-column: 1 / -1;
+}
+
+/* ---------- a phone: one side at a time ---------- */
+
+.switch {
+  display: none;
+}
+
+@media (max-width: 819px) {
+  :root {
+    --switch: 48px;
+  }
+
+  body {
+    background: var(--paper);
+  }
+
+  body[data-side="claude"] {
+    background: var(--night);
+  }
+
+  .row {
+    grid-template-columns: 1fr;
+  }
+
+  body[data-side="you"] main .claude,
+  body[data-side="claude"] main .you {
+    display: none;
+  }
+
+  /* the title always has both, each with its own words */
+  header {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  header .row {
+    display: contents;
+  }
+
+  header .you {
+    order: -1;
+  }
+
+  h1 .you, h1 .claude {
+    padding-top: 16px;
+    padding-bottom: 4px;
+  }
+
+  .intro p {
+    margin-top: -1px; /* or a thin line shows between the two */
+    padding-bottom: 14px;
+  }
+
+  .switch {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    height: var(--switch);
+  }
+
+  .switch button {
+    padding: 0 8px;
+    border: 0;
+    border-top: 1px solid var(--rule);
+    border-bottom: 3px solid transparent;
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+  }
+
+  .switch button[data-show="claude"] {
+    border-top-color: var(--night-rule);
+    background: var(--night);
+    color: var(--moon);
+  }
+
+  .switch button[aria-pressed="true"] {
+    border-bottom-color: #59b0ea;
+    font-weight: 650;
+  }
+
+  .email button {
+    grid-template-columns: 1fr 1em;
+    padding: 10px 0;
+  }
+
+  .email .subject {
+    grid-row: 2;
+  }
+
+  #ask {
+    padding: 10px var(--side);
+  }
+
+  .ready {
+    flex-wrap: nowrap;
+    margin: 0 calc(-1 * var(--side)) 8px;
+    padding: 0 var(--side) 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .ready strong {
+    display: none;
+  }
+
+  footer {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::after {
+    transition: none !important;
+  }
+
+  .waiting::after {
+    content: "...";
+    animation: none;
+  }
+
+  .fresh mark {
+    background: var(--marker);
+    animation: none;
+  }
+}

@@ -112,6 +112,21 @@ class Hide(unittest.TestCase):
 
 
 class Reveal(unittest.TestCase):
+    def test_what_each_side_reads(self):
+        table = Labels()
+        table.hide([marked("<NAME Ann Lee>, <PHONE 055 123>")])
+        ann, phone = ("[NAME_1]", "Ann Lee"), ("[PHONE_1]", "055 123")
+        for text, pieces in (
+            ("", []),
+            ("Nothing", [("Nothing", "Nothing")]),
+            ("[NAME_1]", [ann]),
+            ("[NAME_1] or [NAME_9]?", [ann, (" or [NAME_9]?", " or [NAME_9]?")]),
+            ("Call [NAME_1]: [PHONE_1].", [("Call ", "Call "), ann, (": ", ": "), phone, (".", ".")]),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(table.pieces(text), pieces)
+                self.assertEqual(table.reveal(text), "".join(real for _, real in pieces))
+
     def test_the_real_values_come_back_in_the_fullest_form(self):
         table = Labels()
         table.hide([marked("<NAME Ann> <PHONE 4420> <PHONE +44 20|4420>"), marked("<NAME Ann\n  Lee> <NAME ANN>")])

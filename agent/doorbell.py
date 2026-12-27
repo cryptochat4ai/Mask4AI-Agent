@@ -4,8 +4,8 @@ The Sprite sleeps, and a request from outside wakes it. So the agent asks Crypto
 does, and gives the address of this little server. When somebody writes to the agent, the notification wakes the Sprite
 and rings here, and the agent looks at the chat at once instead of at its next check.
 
-It is the only address of the Sprite that is open to everyone, so it does very little: whoever knows the secret code in
-the address can make the agent look at its own chat, and that is all.
+The address is open to everyone, so the server does very little: whoever knows the secret code in the address can make
+the agent look at its own chat, and that is all.
 """
 
 import json

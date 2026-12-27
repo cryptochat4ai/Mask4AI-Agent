@@ -1,0 +1,362 @@
+import json
+import tempfile
+import threading
+import unittest
+from datetime import datetime
+from http.client import HTTPConnection, HTTPMessage
+from pathlib import Path
+from socket import create_connection
+from unittest.mock import patch
+
+import demo
+from agent.cc4.account import Account
+from agent.cc4.server import Server
+from agent.claude import Claude, Letter, NoAnswer
+from agent.mask import finder
+from agent.mask.labels import Masked
+from demo import page, visit
+
+from .fake_server import FakeServer
+from .test_demo import SECRETS, words
+
+QUESTION = "What does Paola want?"  # it is not one of the ready-made ones
+SPENT, SILENT = "Claude has answered enough questions on this page for today.", "Claude cannot be asked now."
+
+_KINDS = {label: kind for kind, label in finder._KINDS.items()}
+
+
+def engine(text: str) -> dict:
+    """CryptoChat4AI's masking engine, if it only knew what is in `emails.toml`."""
+    found = [
+        {"start": item.start, "end": item.end, "kind": _KINDS[item.kind], "norm": item.norm}
+        for item in demo.by_heart(text).found
+    ]
+    return {"other_language": False, "found": found}
+
+
+def seen(pieces: list) -> str:
+    """What the page shows on the side of Claude."""
+    return "".join(piece if isinstance(piece, str) else piece[0] for piece in pieces)
+
+
+class FakeClaude:
+    """It says what the test wants, and remembers what it was asked. An answer costs a thousandth of a dollar."""
+
+    def __init__(self):
+        self.says: str | Exception = "OK"
+        self.conversations: list[Claude] = []  # the one of each request
+        self.letters: list[list[Letter]] = []
+        self.requests: list[Masked] = []
+        self.moments: list[datetime] = []
+
+    def ask(self, conversation: Claude, letters: list[Letter], request: Masked, language: str, now: datetime) -> str:
+        self.conversations.append(conversation)
+        self.letters.append(letters)
+        self.requests.append(request)
+        self.moments.append(now)
+        if isinstance(self.says, Exception):
+            raise self.says
+        conversation.cost += 0.001
+        return self.says
+
+
+class Case(unittest.TestCase):
+    daily = 1.0  # dollars
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.cc4 = FakeServer(self.folder)
+        self.addCleanup(self.cc4.close)
+        self.cc4.engine_says = engine
+        with Server(Account(self.cc4.account_file)) as server:
+            server.get("/api/contacts")  # the agent logs in, the page never does
+        self.account = self.cc4.account_file.read_bytes()
+        self.claude = FakeClaude()
+        self.enterContext(patch.object(Claude, "ask", lambda *args: self.claude.ask(*args)))
+        self.open_page()
+
+    def open_page(self, account_file: str = "account.json") -> None:
+        budget = visit.Budget(self.folder / "page.json", self.daily)
+        server = page.listen(visit.Visits(visit.Engine(self.folder / account_file), budget), "127.0.0.1", 0)
+        threading.Thread(target=server.serve_forever, args=[0.01], daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.port = server.server_port
+
+    def tearDown(self):
+        """In every test: nothing personal goes to Claude, and the page writes no file but its own."""
+        for text in [*self.claude.requests, *(letter.text for letters in self.claude.letters for letter in letters)]:
+            self.assertIsInstance(text, Masked)
+            self.assertFalse(SECRETS & words(text))
+        self.assertEqual(self.cc4.account_file.read_bytes(), self.account)
+        self.assertLessEqual({file.name for file in self.folder.iterdir()}, {"account.json", "page.json"})
+
+    def call(self, method: str, path: str, body=None, kind="application/json") -> tuple[int, HTTPMessage, bytes]:
+        connection = HTTPConnection("127.0.0.1", self.port, timeout=10)
+        try:
+            connection.request(method, path, body, {} if body is None else {"Content-Type": kind})
+            answer = connection.getresponse()
+            return answer.status, answer.headers, answer.read()
+        finally:
+            connection.close()
+
+    def ask(self, request: str, conversation: str | None = None, offset: int = 0) -> list[dict]:
+        """The steps of an answer, as they come to the page."""
+        body = json.dumps({"request": request, "conversation": conversation, "offset": offset})
+        status, _, steps = self.call("POST", "/ask", body)
+        self.assertEqual(status, 200)
+        return [json.loads(step) for step in steps.splitlines()]
+
+    def assert_recorded(self, why: str, otherwise: str) -> None:
+        """Without Claude, the ready-made questions have the answer that it gave once, and the page says so. The others
+        do not have one."""
+        for request, answer in demo.RECORDED.items():
+            with self.subTest(request=request):
+                *_, asked, answered = self.ask(request)
+                self.assertEqual(len(asked["sent"]["emails"]), 7)
+                self.assertEqual((seen(answered["answer"]), answered["recorded"]), (answer, why))
+        *_, answered = self.ask(QUESTION)
+        self.assertEqual(list(answered), ["note"])
+        self.assertIn(otherwise, answered["note"])
+
+
+class Answers(Case):
+    def test_both_sides_of_a_question_and_of_its_answer(self):
+        self.claude.says = "[NAME_2] needs the address of [NAME_1]."
+        _, asked, answered = self.ask(QUESTION)
+        self.assertEqual(asked["sent"]["request"], ["What does ", ["[NAME_2]", "Paola"], " want?"])
+        email = asked["sent"]["emails"][0]
+        self.assertEqual(email["sender"], [["[NAME_1]", "Daniel O'Connor"]])
+        self.assertEqual(email["subject"], ["Signed contract for June"])
+        self.assertIn(["[PHONE_1]", "+44 20 7946 0958"], email["text"])
+        paola, daniel = ["[NAME_2]", "Paola Bernardi"], ["[NAME_1]", "Daniel O'Connor"]
+        self.assertEqual(answered["answer"], [paola, " needs the address of ", daniel, "."])
+        self.assertTrue(answered["note"].startswith("🎭 Masked: names and personal data hidden from Claude: "))
+        self.assertNotIn("recorded", answered)
+
+    def test_the_page_shows_exactly_what_went_to_claude(self):
+        _, asked, _ = self.ask(QUESTION)
+        self.assertEqual([seen(asked["sent"]["request"])], self.claude.requests)
+        [letters] = self.claude.letters
+        self.assertEqual(len(letters), 7)
+        for email, letter in zip(asked["sent"]["emails"], letters, strict=True):
+            sender, subject, text = (seen(email[part]) for part in ("sender", "subject", "text"))
+            self.assertEqual(f"From: {sender}\nSubject: {subject}\n\n{text}", letter.text)
+            self.assertEqual(email["title"], letter.title)
+
+    def test_in_a_conversation_the_emails_go_once(self):
+        first = self.ask(QUESTION)[0]
+        second, asked, _ = self.ask("And Emily?", first["conversation"])
+        self.assertEqual(second, first)
+        self.assertEqual(asked["sent"]["emails"], [])
+        self.assertEqual([len(letters) for letters in self.claude.letters], [7, 0])
+        self.assertIs(*self.claude.conversations)
+
+    def test_every_visitor_has_a_conversation(self):
+        for code in (None, None, "mine"):  # nobody chooses the code
+            self.ask(QUESTION, code)
+        self.assertEqual([len(letters) for letters in self.claude.letters], [7, 7, 7])
+        self.assertEqual(len(set(map(id, self.claude.conversations))), 3)
+
+    def test_start_again(self):
+        code = self.ask(QUESTION)[0]["conversation"]
+        self.assertEqual(self.call("POST", "/end", json.dumps({"conversation": code}))[0], 204)
+        self.assertNotEqual(self.ask(QUESTION, code)[0]["conversation"], code)
+        self.assertEqual([len(letters) for letters in self.claude.letters], [7, 7])
+
+    def test_the_emails_arrived_today_where_the_visitor_is(self):
+        for hours in (14, -12):  # 26 hours from one to the other: it is never the same day
+            self.ask(QUESTION, offset=hours * 60)
+        days = [f"today, {moment:%A %d %B}, at" for moment in self.claude.moments]
+        self.assertNotEqual(*days)
+        for day, [letter, *_] in zip(days, self.claude.letters, strict=True):
+            self.assertIn(day, letter.title)
+
+    def test_the_words_of_the_chat_work_here_too(self):
+        code = self.ask(QUESTION)[0]["conversation"]
+        self.assertIn("From: [NAME_1]", self.ask("show", code)[-1]["note"])
+        self.ask("review on", code)
+        self.assertIn("Do I ask Claude?", self.ask(QUESTION, code)[-1]["note"])
+        self.assertEqual(len(self.claude.requests), 1)
+        self.assertEqual(self.ask("yes", code)[-1]["answer"], ["OK"])
+        self.assertIn("answer", self.ask(QUESTION)[-1], "for another visitor nothing has changed")
+
+
+class Request(unittest.TestCase):
+    """The visitors see their request as they wrote it, with the hidden words in evidence."""
+
+    def check(self, text: str, *words: str) -> None:
+        labels, _, masked = visit.record(text)
+        request = visit._sent(labels, [], masked, text)["sent"]["request"]
+        self.assertEqual("".join(piece if isinstance(piece, str) else piece[1] for piece in request), text)
+        self.assertEqual([piece[1] for piece in request if not isinstance(piece, str)], list(words))
+
+    def test_in_the_words_of_the_visitor(self):
+        self.check("Hello")
+        self.check("Paola", "Paola")
+        self.check(
+            "Is Emily Carter a friend of daniel o'connor? And of Giulia?",
+            *("Emily Carter", "daniel o'connor", "Giulia"),
+        )
+        self.check("Paola, Emily, Paola Bernardi", "Paola", "Emily", "Paola Bernardi")
+        self.check("Send me [IBAN_1]", "[IBAN_1]")
+
+    def test_a_long_one_does_not_take_long(self):
+        self.check("Paola " * 160 + "!", *["Paola"] * 160)
+
+
+class WithoutClaude(Case):
+    def test_claude_does_not_answer(self):
+        self.claude.says = NoAnswer("no")
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assert_recorded(SILENT, "Claude does not answer now")
+
+    def test_the_masking_engine_does_not_answer(self):
+        self.cc4.drop_next = 100
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assert_recorded(SILENT, "nothing goes to Claude")
+        self.assertEqual(self.claude.requests, [])
+
+    def test_the_session_has_ended(self):
+        """The page cannot start another one: that is for the agent, or the counter of the passkey would go wrong."""
+        self.cc4.session = "ended"
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assert_recorded(SILENT, "nothing goes to Claude")
+        self.assertEqual(len(self.cc4.replaced), 1, "the login of the agent")
+
+    def test_there_is_no_agent_on_this_machine(self):
+        self.open_page("missing.json")
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assert_recorded(SILENT, "nothing goes to Claude")
+
+
+class Money(Case):
+    daily = 0.0015
+
+    def test_there_is_a_limit_for_a_day(self):
+        self.ask(QUESTION)
+        self.ask(QUESTION)
+        self.assert_recorded(SPENT, "The ready-made questions still work")
+        self.open_page()  # when the page starts again, the day is the same
+        self.assert_recorded(SPENT, "The ready-made questions still work")
+        self.assertEqual(len(self.claude.requests), 2)
+
+    def test_tomorrow_is_another_day(self):
+        self.ask(QUESTION)
+        self.ask(QUESTION)
+        file = self.folder / "page.json"
+        [(today, spent)] = json.loads(file.read_bytes()).items()
+        self.assertEqual(spent, {"questions": 2, "dollars": 0.002})
+        file.write_text(json.dumps({"2026-12-01": spent}), encoding="utf-8")
+        self.open_page()
+        self.assertIn("note", self.ask(QUESTION)[-1])
+        self.assertEqual(len(self.claude.requests), 3)
+        self.assertEqual(list(json.loads(file.read_bytes())), ["2026-12-01", today])
+
+
+class Limits(Case):
+    def setUp(self):
+        super().setUp()
+        self.clock = self.enterContext(patch("demo.visit.time"))
+        self.clock.time.return_value = self.clock.monotonic.return_value = 1_000
+
+    def test_the_engine_reads_the_demo_once(self):
+        for request in [*demo.RECORDED, *demo.RECORDED]:
+            self.ask(request)
+        self.assertCountEqual(self.cc4.engine_read, [*(email.whole() for email in demo.EMAILS), *demo.RECORDED])
+
+    @patch.object(visit, "_A_MINUTE", 9)
+    def test_some_calls_to_the_engine_are_left_for_the_agent(self):
+        self.ask(QUESTION)  # with the 7 emails
+        self.ask(QUESTION)
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assertEqual(list(self.ask(QUESTION)[-1]), ["note"])
+        self.clock.monotonic.return_value += 61
+        self.assertIn("answer", self.ask(QUESTION)[-1])
+
+    def test_a_conversation_is_forgotten_after_half_an_hour(self):
+        code = self.ask(QUESTION)[0]["conversation"]
+        for minutes, goes_on in ((29, True), (29, True), (31, False)):
+            self.clock.time.return_value += minutes * 60
+            with self.subTest(minutes=minutes):
+                self.assertEqual(self.ask(QUESTION, code)[0]["conversation"] == code, goes_on)
+
+    @patch.object(visit, "_AT_MOST", 2)
+    def test_the_oldest_conversation_leaves_its_place(self):
+        first, second = (self.ask(QUESTION)[0]["conversation"] for _ in range(2))
+        self.ask(QUESTION, first)
+        self.ask(QUESTION)
+        self.assertEqual(self.ask(QUESTION, first)[0]["conversation"], first)
+        self.assertNotEqual(self.ask(QUESTION, second)[0]["conversation"], second)
+
+    @patch.object(page, "_PATIENCE", 0.01)
+    def test_too_many_together(self):
+        with patch.object(page, "_AT_ONCE", 0):
+            self.open_page()
+        self.assertIn("try again in a minute", self.ask(QUESTION)[-1]["note"])
+
+
+class Site(Case):
+    def test_what_there_is_to_read(self):
+        for path, kind in (
+            ("/", "text/html; charset=utf-8"),
+            ("/?from=somewhere", "text/html; charset=utf-8"),
+            ("/page.css", "text/css; charset=utf-8"),
+            ("/page.js", "text/javascript"),
+            ("/inbox", "application/json"),
+        ):
+            with self.subTest(path=path):
+                status, headers, content = self.call("GET", path)
+                self.assertEqual((status, headers["Content-Type"]), (200, kind))
+                self.assertIn("default-src 'none'; script-src 'self'", headers["Content-Security-Policy"])
+                self.assertEqual(self.call("HEAD", path)[1]["Content-Length"], str(len(content)))
+
+    def test_nothing_else(self):
+        for path in ("/index.html", "/page.py", "/../visit.py", "/web/page.js", "/ask", "/account.json"):
+            with self.subTest(path=path):
+                self.assertEqual(self.call("GET", path)[0], 404)
+        self.assertEqual(self.call("POST", "/inbox", "{}")[0], 404)
+        self.assertEqual(self.call("PUT", "/", "{}")[0], 501)
+
+    def test_the_inbox_and_the_ready_made_questions(self):
+        inbox = json.loads(self.call("GET", "/inbox")[2])
+        senders = [seen(email["sender"]) for email in inbox["emails"]]
+        self.assertEqual(senders, [f"[NAME_{number}]" for number in (1, 2, 3, 4, 5, 6, 6)])
+        self.assertEqual([question["text"] for question in inbox["questions"]], list(demo.RECORDED))
+        self.assertEqual([question["language"] for question in inbox["questions"]], ["en", "en", "en", "it"])
+
+    def test_what_the_page_never_sends(self):
+        for body in (
+            *("", "hello", "[]", "1", "[" * 3_000, "{}"),
+            *('{"request": 1}', '{"request": " "}', '{"request": "\\ud800"}', json.dumps({"request": "à" * 501})),
+            *(f'{{"request": "Hi", {more}}}' for more in ('"conversation": 1', '"offset": "1"', '"offset": 1e99')),
+            *(f'{{"request": "Hi", {more}}}' for more in ('"conversation": []', '"offset": NaN', '"offset": 9999')),
+        ):
+            with self.subTest(body=body[:50]):
+                self.assertEqual(self.call("POST", "/ask", body)[0], 400)
+        body = json.dumps({"request": QUESTION})
+        self.assertEqual(self.call("POST", "/ask", body, "text/plain")[0], 400, "a form of another site")
+        with create_connection(("127.0.0.1", self.port), timeout=5) as visitor:
+            visitor.sendall(b"POST /ask HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 5000\r\n\r\n")
+            self.assertIn(b" 400 ", visitor.recv(100), "it does not wait for a long text")
+        self.assertEqual(self.claude.requests, [])
+
+    def test_the_log_says_nothing_about_the_visitors(self):
+        with self.assertLogs(level="INFO") as logs:
+            self.ask(QUESTION)
+            self.claude.says = ValueError(QUESTION)
+            self.ask(QUESTION)
+            self.claude.says = NoAnswer("no")
+            self.ask(QUESTION)
+            with create_connection(("127.0.0.1", self.port), timeout=5) as visitor:
+                visitor.sendall(b"POST /ask HTTP/1.1\r\nContent-Length: 10\r\n\r\n")
+        text = "\n".join(logs.output)
+        self.assertIn("unexpected ValueError", text)
+        for word in ("Paola", "want", "NAME", "127.0.0.1"):
+            self.assertNotIn(word, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

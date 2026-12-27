@@ -28,7 +28,7 @@ fly sprites exec -s "$sprite" --no-stdin -- sh -c "
     ~/venv/bin/python -m unittest --failfast
     ln -sfn $version ~/mask4ai-agent/current"
 
-echo "3/4 Opening the doorbell, the only public address of the Sprite"
+echo "3/4 Opening the doorbell, the only public address that the agent needs"
 # The Sprite sleeps. When somebody writes to the agent, a notification from CryptoChat4AI wakes it and rings here.
 fly sprites exec -s "$sprite" --no-stdin -- sh -c "
     set -e

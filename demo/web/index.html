@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mask4AI Agent: you read names, Claude reads labels</title>
+  <meta name="description" content="An agent that reads your emails with Claude. Names and personal data become labels
+    before Claude sees them. Try it on seven made-up emails.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AD%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="page.css">
+  <script src="page.js" defer></script>
+</head>
+<body data-side="you">
+
+<header>
+  <h1 class="row">
+    <span class="you">You read <mark data-label="[NAME_1]">Daniel O'Connor</mark></span>
+    <span class="claude">Claude reads <span class="label" data-label="[NAME_1]">[NAME_1]</span></span>
+  </h1>
+  <div class="row intro">
+    <p class="you"><strong>Mask4AI Agent</strong> reads your emails with Claude and answers you with the real names. Try
+      it here on seven made-up emails.</p>
+    <p class="claude"><strong>🎭 Masked:</strong> names and personal data become labels before Claude sees anything. Then
+      the agent puts the real ones back.</p>
+  </div>
+</header>
+
+<div class="switch" role="group" aria-label="Which side to see">
+  <button type="button" data-show="you" aria-pressed="true">What you read</button>
+  <button type="button" data-show="claude" aria-pressed="false">What Claude sees</button>
+</div>
+
+<main>
+  <section id="emails" aria-label="The emails">
+    <div class="row">
+      <h2 class="you">Your inbox today</h2>
+      <h2 class="claude">The same emails, as Claude gets them</h2>
+    </div>
+  </section>
+
+  <section id="talk" aria-label="Your questions"></section>
+
+  <noscript>
+    <div class="row"><p class="you">This page needs JavaScript to talk with the agent.</p><p class="claude"></p></div>
+  </noscript>
+</main>
+
+<form id="ask">
+  <div class="ready">
+    <button type="button" id="again" hidden>Start again</button>
+    <strong>Ask the agent:</strong>
+    <span id="questions"></span>
+  </div>
+  <div class="own">
+    <input id="request" name="request" maxlength="300" autocomplete="off" enterkeyhint="send"
+      aria-label="Your own question" placeholder="Or ask in English or Italian">
+    <button type="submit">Ask</button>
+  </div>
+</form>
+
+<footer>
+  <section>
+    <h2>What is real here</h2>
+    <p>The agent, CryptoChat4AI's masking engine and Claude (Haiku 5.5). They answer you now; when they cannot, the page
+      shows a recorded answer and says so. The agent lives on a <a href="https://fly.io/sprites">Fly.io Sprite</a>. The
+      Sprite never has the key for Claude: Fly.io's gateway adds it to each request.</p>
+  </section>
+  <section>
+    <h2>What is not</h2>
+    <p>The emails: they were written for this demo, so that masking gets everything right. In real emails it can miss
+      something, and the dark side is there to check. This page also has no inbox and no chat. The real agent reads an
+      inbox and answers in <a href="https://cryptochat4.ai">CryptoChat4AI</a>, with end-to-end Hybrid Post-Quantum
+      encryption.</p>
+  </section>
+  <section>
+    <h2>Where your question goes</h2>
+    <p>To CryptoChat4AI's server, which finds the personal data in it and does not keep it. Then to Claude, with labels.
+      This page does not save it either. It is a public demo: write only made-up data.</p>
+  </section>
+  <p class="made">Made for <a href="https://fly.io/hackmas">Hack-mas 2026</a>.</p>
+</footer>
+
+</body>
+</html>

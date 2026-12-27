@@ -71,7 +71,19 @@ class Labels:
 
     def reveal(self, text: str) -> str:
         """The text with the real values. A label that is not in the table stays as it is."""
-        return _LABEL.sub(lambda m: self._by_label[m[1]].written if m[1] in self._by_label else m[0], text)
+        return "".join(real for _, real in self.pieces(text))
+
+    def pieces(self, text: str) -> list[tuple[str, str]]:
+        """The text cut at its labels: what Claude sees of each piece, and what the owner reads. Most times it is the
+        same."""
+        pieces, done = [], 0
+        for match in _LABEL.finditer(text):
+            if match[1] in self._by_label:
+                before = text[done : match.start()]
+                pieces += [(before, before), (f"[{match[1]}]", self._by_label[match[1]].written)]
+                done = match.end()
+        pieces.append((text[done:], text[done:]))
+        return [piece for piece in pieces if piece[0]]
 
     def __len__(self) -> int:
         """How many different things are hidden."""

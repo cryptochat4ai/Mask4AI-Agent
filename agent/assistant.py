@@ -4,7 +4,7 @@ import logging
 import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta, tzinfo
 
 from .cc4.chat import Message
 from .cc4.memory import Memory
@@ -46,13 +46,23 @@ class _Exchange:
 class Assistant:
     """One conversation with the owner. What it knows (the emails, the labels, what Claude saw) ends with it."""
 
-    def __init__(self, server: Server, memory: Memory, inbox: Nightmail, claude: Claude, write: Callable[[str], None]):
+    def __init__(
+        self,
+        server: Server,
+        memory: Memory,
+        inbox: Nightmail,
+        claude: Claude,
+        write: Callable[[str], None],
+        zone: tzinfo | None = None,
+    ):
+        self.labels = Labels()
+        self.trouble: str | None = None  # what went wrong with the last message
         self._server = server
         self._memory = memory
         self._inbox = inbox
         self._claude = claude
         self._write = write  # in the chat, while the answer is not ready
-        self._labels = Labels()
+        self._zone = zone  # of the owner: without one, that of this machine
         self._checked: dict[str, Checked | None] = {}  # each email goes to the masking engine once
         self._done: set[str] = set()  # the emails that Claude has had, or cannot have
         self._waiting: _Exchange | None = None  # for a «yes»
@@ -60,15 +70,17 @@ class Assistant:
         self._language = "en"
 
     def answer(self, message: Message) -> str:
+        self.trouble = None
         try:
             return self._answer(message)
         except tuple(_TROUBLES) as trouble:
             log.warning("no answer: %s: %s", type(trouble).__name__, trouble)
-            return self._say(_TROUBLES[type(trouble)])
+            self.trouble = _TROUBLES[type(trouble)]
         except Exception as problem:  # never leave the owner without an answer. Only the places go in the log
             places = "".join(traceback.format_tb(problem.__traceback__))
             log.error("unexpected %s:\n%s", type(problem).__name__, places)
-            return self._say("trouble")
+            self.trouble = "trouble"
+        return self._say(self.trouble)
 
     def _answer(self, message: Message) -> str:
         if message.forwarded:
@@ -96,18 +108,19 @@ class Assistant:
         if not self._memory.review:
             return self._ask(exchange)
         self._waiting = exchange
-        doubts = ", ".join(f"«{doubt}»" for doubt in self._labels.doubts())
+        doubts = ", ".join(f"«{doubt}»" for doubt in self.labels.doubts())
         return self._say(
             "review",
             emails=len(exchange.letters),
-            hidden=len(self._labels),
+            hidden=len(self.labels),
             doubts=doubts or self._words["no doubts"],
         )
 
     def _prepare(self, request: Checked) -> _Exchange:
         """Everything that Claude needs to answer, already masked."""
         # An email sent twice counts once: the last copy
-        copies = {email.whole(): email for email in self._inbox.since(datetime.now().astimezone() - RECENT)}
+        now = self._now()
+        copies = {email.whole(): email for email in self._inbox.since(now - RECENT)}
         recent = sorted(copies.values(), key=lambda email: email.received)[-AT_MOST:]
         new = [email for email in recent if email.whole() not in self._done]
         if new and not self._memory.review:
@@ -115,10 +128,11 @@ class Assistant:
         readable, left_out = [], []
         for email in new:
             (readable if self._check(email) else left_out).append(email)
-        *texts, masked = self._labels.hide([*(self._checked[email.whole()] for email in readable), request])
+        *texts, masked = self.labels.hide([*(self._checked[email.whole()] for email in readable), request])
         # Without a number in the title: Claude would call an email by that number, which the owner does not see
         letters = [
-            Letter(f"Received {_when(email.received)}", text) for email, text in zip(readable, texts, strict=True)
+            Letter(f"Received {_when(email.received.astimezone(self._zone), now)}", text)
+            for email, text in zip(readable, texts, strict=True)
         ]
         return _Exchange(self._language, readable, left_out, letters, masked)
 
@@ -141,12 +155,11 @@ class Assistant:
 
     def _ask(self, exchange: _Exchange) -> str:
         self._last = exchange  # before asking: even without an answer, Claude may have seen it
-        now = datetime.now().astimezone()
-        exchange.answer = self._claude.ask(exchange.letters, exchange.request, exchange.language, now)
+        exchange.answer = self._claude.ask(exchange.letters, exchange.request, exchange.language, self._now())
         self._done |= {email.whole() for email in exchange.emails + exchange.left_out}
         left_out = [self._say("left out", subject=e.subject, sender=e.sender) for e in exchange.left_out]
-        footer = self._say("footer", hidden=len(self._labels))
-        return "\n\n".join([self._labels.reveal(exchange.answer), *left_out, footer])
+        footer = self._say("footer", hidden=len(self.labels))
+        return "\n\n".join([self.labels.reveal(exchange.answer), *left_out, footer])
 
     def _confirm(self, yes: bool) -> str:
         exchange, self._waiting = self._waiting, None
@@ -173,6 +186,9 @@ class Assistant:
             pieces.append(f"✨ Claude\n{exchange.answer}")
         return "\n\n".join(pieces)
 
+    def _now(self) -> datetime:
+        return datetime.now(UTC).astimezone(self._zone)
+
     @property
     def _words(self) -> dict[str, str]:
         return WORDS[self._language]
@@ -181,11 +197,10 @@ class Assistant:
         return self._words[what].format(**details)
 
 
-def _when(moment: datetime) -> str:
+def _when(moment: datetime, now: datetime) -> str:
     """«today, Saturday 26 December, at 19:54». From the date alone, Claude does not always work out which day it was.
     From «today» alone, it did not find the emails of that day when it was asked about them again."""
-    moment = moment.astimezone()
-    days = (datetime.now().astimezone().date() - moment.date()).days
+    days = (now.date() - moment.date()).days
     date = f"{moment:%A %d %B}"
     day = {0: f"today, {date},", 1: f"yesterday, {date},"}.get(days, f"on {date}")
     return f"{day} at {moment:%H:%M}"

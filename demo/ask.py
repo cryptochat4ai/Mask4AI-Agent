@@ -5,22 +5,15 @@ For each request it prints what the owner reads, and then what Claude saw.
 """
 
 import sys
-from datetime import datetime
 
 from agent.assistant import Assistant
 from agent.cc4.chat import Message
 from agent.cc4.memory import Memory
 from agent.claude import Claude
 from agent.folder import agent_folder
-from agent.sources.email import Email
 
-from . import EMAILS, REQUESTS
+from . import REQUESTS, Inbox
 from .login import as_the_agent
-
-
-class Inbox:
-    def since(self, moment: datetime) -> list[Email]:
-        return EMAILS
 
 
 def main() -> int:

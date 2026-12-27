@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from agent import private_file
-from agent.cc4.account import Account
+from agent.cc4.account import Account, SessionOnly
 from agent.cc4.passkey import WrongSite
 from agent.cc4.server import Refused, Server, Unreachable
 
@@ -68,6 +68,21 @@ class Login(unittest.TestCase):
         self.fake.account_file.chmod(0o644)
         with self.assertRaises(private_file.NotPrivate):
             Account(self.fake.account_file)
+
+
+class OnlyTheSession(unittest.TestCase):
+    setUp = Login.setUp
+
+    def test_another_program_follows_the_agent_and_never_logs_in(self):
+        self.server.get("/api/contacts")
+        with Server(SessionOnly(self.fake.account_file)) as another:
+            self.assertEqual(len(another.get("/api/contacts")), 3)
+            self.fake.session = "expired"
+            with self.assertRaisesRegex(Refused, "401"):
+                another.get("/api/contacts")
+            self.assertEqual(len(self.fake.replaced), 1)
+            self.server.get("/api/contacts")  # the agent logs in again
+            self.assertEqual(len(another.get("/api/contacts")), 3)
 
 
 class Connection(unittest.TestCase):

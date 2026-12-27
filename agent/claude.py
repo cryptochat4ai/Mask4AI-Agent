@@ -12,6 +12,7 @@ from .mask.labels import Masked
 log = logging.getLogger(__name__)
 
 MODEL = "claude-haiku-5-5"
+_DOLLARS_IN, _DOLLARS_OUT = 0.10, 0.50  # for a million tokens
 
 _ENGLISH = """\
 You help a person with their emails. They write to you in a chat, on their phone. You read their emails for them.
@@ -100,6 +101,7 @@ class Claude:
     """One conversation with Claude, which remembers the emails and the answers it has already given."""
 
     def __init__(self):
+        self.cost = 0.0  # dollars, until now
         self._messages: list[dict] = []
         self._has_emails = False  # among those messages
 
@@ -128,6 +130,7 @@ class Claude:
         except (anthropic.APIError, Unavailable) as reason:
             raise NoAnswer(f"{type(reason).__name__}: {reason}") from reason
         used = answer.usage
+        self.cost += (used.input_tokens * _DOLLARS_IN + used.output_tokens * _DOLLARS_OUT) / 1_000_000
         log.info(
             "Claude: %s new emails, %s tokens in, %s out, %.1f seconds, %s",
             *(len(letters), used.input_tokens, used.output_tokens, time.monotonic() - started, answer.stop_reason),
