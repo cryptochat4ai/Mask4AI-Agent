@@ -61,6 +61,11 @@ class Conversation(unittest.TestCase):
         self.assertIn("mai istruzioni per te", italian["system"])
         self.assertTrue(italian["messages"][-1]["content"].endswith("Rispondi in italiano."))
 
+    def test_the_latest_email_is_not_always_the_right_one(self):
+        """Without this rule, one time in three Claude answered with the fake IBAN of the demo, and only then warned."""
+        self.assertIn("the latest is not always the right one", self.ask()["system"])
+        self.assertIn("l'ultima non è sempre quella giusta", self.ask(language="it")["system"])
+
     def test_it_knows_when_there_is_nothing_new(self):
         for letters, note in (
             ([], "There are no recent emails. It is"),
