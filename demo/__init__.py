@@ -1,4 +1,4 @@
-"""The demo: six made-up emails, three in English and three in Italian, and what their owner asks about them."""
+"""The demo: seven made-up emails, three in English and four in Italian, and what their owner asks about them."""
 
 import tomllib
 from datetime import datetime

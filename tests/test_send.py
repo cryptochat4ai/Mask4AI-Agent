@@ -53,7 +53,7 @@ class Send(unittest.TestCase):
         ):
             return send.main()
 
-    def test_the_six_emails_leave_with_the_names_of_who_wrote_them(self):
+    def test_the_emails_leave_with_the_names_of_who_wrote_them(self):
         self.assertEqual(self.send(ACCOUNT, INBOX), 0)
         self.assertEqual(self.gmail.address, ("smtp.gmail.com", 587))
         self.assertEqual(self.sleep.call_count, len(demo.EMAILS) - 1)
@@ -64,6 +64,19 @@ class Send(unittest.TestCase):
             self.assertEqual((sender.display_name, sender.addr_spec), (email.sender, ACCOUNT))
             self.assertEqual((message["To"], message["Subject"]), (INBOX, email.subject))
             self.assertEqual(message.get_content().strip(), email.text)
+
+    def test_with_numbers_only_those_emails_leave(self):
+        self.assertEqual(self.send(ACCOUNT, INBOX, "7", "1"), 0)
+        subjects = [message_from_bytes(raw, policy=policy.default)["Subject"] for raw in self.gmail.sent]
+        self.assertEqual(subjects, [demo.EMAILS[6].subject, demo.EMAILS[0].subject])
+        self.assertIn("2 of 2 sent", self.said.getvalue())
+
+    def test_with_a_number_that_no_email_has_nothing_leaves(self):
+        for number in ("0", "8", "-1", "seven"):
+            with self.subTest(number):
+                self.assertEqual(self.send(ACCOUNT, INBOX, "7", number), 1)
+                self.assertIsNone(self.gmail)
+                self.assertIn("from 1 to 7", self.said.getvalue())
 
     def test_the_connection_is_checked_and_does_not_tell_the_name_of_the_computer(self):
         self.send(ACCOUNT, INBOX)

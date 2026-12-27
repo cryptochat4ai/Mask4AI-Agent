@@ -1,6 +1,6 @@
 """The demo without the chat: `python -m demo.ask [request]...` on the machine where the agent lives.
 
-The six emails come from `emails.toml`, as if they had just arrived. The masking engine and Claude are the real ones.
+The emails come from `emails.toml`, as if they had just arrived. The masking engine and Claude are the real ones.
 For each request it prints what the owner reads, and then what Claude saw.
 """
 
