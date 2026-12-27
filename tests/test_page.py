@@ -83,7 +83,7 @@ class Case(unittest.TestCase):
         threading.Thread(target=server.serve_forever, args=[0.01], daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
-        self.port = server.server_port
+        self.server, self.port = server, server.server_port
 
     def tearDown(self):
         """In every test: nothing personal goes to Claude, and the page writes no file but its own."""
@@ -350,11 +350,14 @@ class Site(Case):
             self.ask(QUESTION)
             self.claude.says = NoAnswer("no")
             self.ask(QUESTION)
-            with create_connection(("127.0.0.1", self.port), timeout=5) as visitor:
-                visitor.sendall(b"POST /ask HTTP/1.1\r\nContent-Length: 10\r\n\r\n")
+            try:
+                raise ConnectionError(QUESTION)
+            except ConnectionError:
+                self.server.handle_error(None, ("203.0.113.7", 1234))
         text = "\n".join(logs.output)
         self.assertIn("unexpected ValueError", text)
-        for word in ("Paola", "want", "NAME", "127.0.0.1"):
+        self.assertIn("a request ended badly: ConnectionError", text)
+        for word in ("Paola", "want", "NAME", "127.0.0.1", "203.0.113.7"):
             self.assertNotIn(word, text)
 
 

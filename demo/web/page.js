@@ -138,6 +138,7 @@ class Turn {
 const name = (text) => element("p", "who", text);
 const said = (children) => element("div", "said", ...children);
 const wait = (text) => element("span", "waiting", text);
+const bounds = (row) => row.getBoundingClientRect();
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The steps of an answer: the server sends one line of JSON for each, as they happen. */
@@ -204,8 +205,13 @@ again.addEventListener("click", () => {
 
 for (const button of document.querySelectorAll(".switch button")) {
   button.addEventListener("click", () => {
+    // What the visitor is reading stays where it is, while the side changes around it
+    const under = bounds(button).bottom;
+    const reading = [...document.querySelectorAll("main .row, footer")].find((row) => bounds(row).bottom > under);
+    const { top } = bounds(reading);
     document.body.dataset.side = button.dataset.show;
     for (const other of button.parentElement.children) other.setAttribute("aria-pressed", String(other === button));
+    scrollBy(0, bounds(reading).top - top);
   });
 }
 
