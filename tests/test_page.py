@@ -120,10 +120,12 @@ class Case(unittest.TestCase):
         do not have one."""
         for request, answer in zip(demo.READY, demo.ANSWERS.values(), strict=True):
             with self.subTest(request=request):
-                *_, asked, answered = self.ask(request)
+                with self.assertLogs("agent.assistant", "WARNING"):
+                    *_, asked, answered = self.ask(request)
                 self.assertEqual(len(asked["sent"]["emails"]), 7)
                 self.assertEqual((seen(answered["claude"]), answered["recorded"]), (answer, why))
-        *_, answered = self.ask(QUESTION)
+        with self.assertLogs("agent.assistant", "WARNING"):
+            *_, answered = self.ask(QUESTION)
         self.assertNotIn("claude", answered)
         self.assertIn(otherwise, read(answered["you"]))
 
@@ -301,26 +303,22 @@ class Request(unittest.TestCase):
 class WithoutClaude(Case):
     def test_claude_does_not_answer(self):
         self.claude.says = NoAnswer("no")
-        with self.assertLogs("agent.assistant", "WARNING"):
-            self.assert_recorded(SILENT, "Claude does not answer now")
+        self.assert_recorded(SILENT, "Claude does not answer now")
 
     def test_the_masking_engine_does_not_answer(self):
         self.cc4.drop_next = 100
-        with self.assertLogs("agent.assistant", "WARNING"):
-            self.assert_recorded(SILENT, "nothing goes to Claude")
+        self.assert_recorded(SILENT, "nothing goes to Claude")
         self.assertEqual(self.claude.requests, [])
 
     def test_the_session_has_ended(self):
         """The page cannot start another one: that is for the agent, or the counter of the passkey would go wrong."""
         self.cc4.session = "ended"
-        with self.assertLogs("agent.assistant", "WARNING"):
-            self.assert_recorded(SILENT, "nothing goes to Claude")
+        self.assert_recorded(SILENT, "nothing goes to Claude")
         self.assertEqual(len(self.cc4.replaced), 1, "the login of the agent")
 
     def test_there_is_no_agent_on_this_machine(self):
         self.open_page("missing.json")
-        with self.assertLogs("agent.assistant", "WARNING"):
-            self.assert_recorded(SILENT, "nothing goes to Claude")
+        self.assert_recorded(SILENT, "nothing goes to Claude")
 
 
 class Money(Case):
