@@ -232,6 +232,8 @@ class Assistant:
             self._inbox.reply(email, self.labels.reveal(self.draft.reply.text), self.draft.once)
         except Rejected as reason:
             log.warning("a reply did not leave: %s", reason)
+            if reason.why == "CONTENT_REJECTED_SPAM":
+                return self._say("taken for spam")
             return self._say("not sent", why=self._words.get(reason.why, reason.why))
         except Unavailable as reason:
             log.warning("nobody knows if a reply has left: %s", reason)

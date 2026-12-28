@@ -297,6 +297,16 @@ class Troubles(WithDraft):
         self.assertEqual(self.claude.knows_of, 0)
         self.assertIn("I threw the draft away", self.write("no"))
 
+    def test_a_reply_taken_for_spam_is_not_worth_sending_again(self):
+        self.write("Reply to Ann Lee: yes, at 10")
+        self.inbox.problem = Rejected("422 on POST", "CONTENT_REJECTED_SPAM")
+        with self.assertLogs("agent.assistant", "WARNING"):
+            answer = self.write("send")
+        self.assertIn("took this reply for spam", answer)
+        self.assertNotIn("Try again", answer)
+        self.assertEqual(self.claude.knows_of, 0)
+        self.assertIn("I threw the draft away", self.write("no"))
+
     def test_nobody_knows_if_it_has_left(self):
         self.write("Reply to Ann Lee: yes, at 10")
         self.inbox.problem = Unavailable("502 on POST")

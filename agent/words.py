@@ -114,6 +114,9 @@ I did not find the email to answer. I can reply to one person at a time, if they
     "sent": "✅ Sent to {sender}, {address}",
     "already sent": "✅ It has already left, for {sender}, {address}. There is no other draft.",
     "not sent": "⚠️ Not sent: Nightmail says no ({why}). Try again with «send», or throw it away with «no».",
+    "taken for spam": """\
+⚠️ Not sent: the filter of Nightmail took this reply for spam. Do not send the same text again: it would be refused \
+again, and refusals count against your account. Tell me what to change, or throw it away with «no».""",
     "perhaps sent": "⚠️ I do not know if it left: Nightmail does not answer. Write «send» again, it cannot leave twice.",
     "INBOUND_RECIPIENTS_CHANGED": "that email wants its answers at another address",
     "no draft": """\
@@ -183,6 +186,9 @@ giorni.""",
     "sent": "✅ Mandata a {sender}, {address}",
     "already sent": "✅ È già partita, per {sender}, {address}. Non ci sono altre bozze.",
     "not sent": "⚠️ Non è partita: Nightmail dice di no ({why}). Riprova con «invia», o buttala con «no».",
+    "taken for spam": """\
+⚠️ Non è partita: il filtro di Nightmail ha preso questa risposta per spam. Non rimandare lo stesso testo: verrebbe \
+rifiutato ancora, e i rifiuti pesano sul tuo account. Dimmi che cosa cambiare, o buttala con «no».""",
     "perhaps sent": "⚠️ Non so se è partita: Nightmail non risponde. Scrivi ancora «invia», non può partire due volte.",
     "INBOUND_RECIPIENTS_CHANGED": "quell'email vuole le risposte a un altro indirizzo",
     "no draft": """\
