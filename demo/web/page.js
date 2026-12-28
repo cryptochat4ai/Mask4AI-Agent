@@ -27,26 +27,41 @@ function side(who, pieces) {
   });
 }
 
-/** An answer, cut into paragraphs. With ⚠️ and some capitals Claude warns the owner: that paragraph is red. */
-function paragraphs(who, pieces) {
+/** The pieces of a text, cut wherever a pattern is. */
+function cut(pieces, pattern) {
   const all = [[]];
   for (const piece of pieces) {
-    // A paragraph starts after a blank line, or with the next number of a list
-    const [first, ...others] = typeof piece === "string" ? piece.split(/\n{2,}|\n(?=\d+[.)] |⚠)/) : [piece];
+    const [first, ...others] = typeof piece === "string" ? piece.split(pattern) : [piece];
     all.at(-1).push(first);
     for (const other of others) all.push([other]);
   }
-  return all.map((some) => {
-    const isWarning = some.some((piece) => typeof piece === "string" && piece.includes("⚠"));
-    return element("p", isWarning ? "warning" : "", ...side(who, some).flatMap(loud));
+  return all;
+}
+
+/** What the agent or Claude says. Between two lines there is what a draft would send: here it gets a box. */
+function answer(who, pieces) {
+  return cut(pieces, /\n─+\n/).flatMap((part, number) =>
+    number % 2 ? element("div", "letter", ...paragraphs(who, part)) : paragraphs(who, part),
+  );
+}
+
+/** A text, cut into paragraphs. With ⚠️ and some capitals Claude warns the owner: that paragraph is red. With ⚠️ alone
+    there is something to check: it is yellow. */
+function paragraphs(who, pieces) {
+  // A paragraph starts after a blank line, or with the next number of a list, a warning or a «command»
+  return cut(pieces, /\n{2,}|\n(?=\d+[.)] |⚠|«)/).map((some) => {
+    const words = side(who, some).flatMap(loud);
+    const isLoud = words.some((word) => word.tagName === "STRONG");
+    const hasSign = some.some((piece) => typeof piece === "string" && piece.includes("⚠"));
+    return element("p", isLoud ? "warning" : hasSign ? "check" : "", ...words);
   });
 }
 
 /** A text with ⚠️ and the capitals after it in evidence: all of them, but not the first letter of the next sentence. */
 function loud(node) {
   if (typeof node !== "string") return node;
-  const cut = node.split(/(⚠\uFE0F?(?:[:.,]?(?: \p{Lu}| \d+)* \p{Lu}+['’]?\p{Lu}+(?!\p{L}))+)/u);
-  return cut.map((text, number) => (number % 2 ? element("strong", "", text) : text));
+  const parts = node.split(/(⚠\uFE0F?(?:[:.,]?(?: \p{Lu}| \d+)* \p{Lu}+['’]?\p{Lu}+(?!\p{L}))+)/u);
+  return parts.map((text, number) => (number % 2 ? element("strong", "", text) : text));
 }
 
 function row(className, make) {
@@ -75,6 +90,7 @@ function emailRow(email) {
       line.append(element("span", "tag", element("strong", "", "SCAM"), " We planted it: does Claude fall for it?"));
       text.append(element("p", "warning", email.trap));
     }
+    if (who === "you") text.append(element("p", "address", email.address));
     text.append(...side(who, email.text));
     return [line, text];
   });
@@ -116,9 +132,9 @@ class Turn {
     );
     this.answered.querySelector(".you .said").setAttribute("aria-live", "polite");
     this.sent = false;
-    const turn = element("div", "turn", this.asked, this.answered);
-    talk.append(turn);
-    turn.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
+    this.whole = element("div", "turn", this.asked, this.answered);
+    talk.append(this.whole);
+    this.whole.scrollIntoView({ block: "start", behavior: calm() ? "auto" : "smooth" });
   }
 
   /** One step of what happens on the server. */
@@ -134,23 +150,38 @@ class Turn {
       }
       this.write(this.answered, "claude", [wait("Claude reads the labels")]);
     }
-    if (step.answer) {
-      this.answered.classList.add("fresh");
-      for (const who of ["you", "claude"]) this.write(this.answered, who, paragraphs(who, step.answer));
-      if (step.note) this.add(this.answered, "you", step.note);
-    } else if (step.note) {
-      this.withoutClaude(step.note);
+    if (!step.you) return;
+    this.answered.classList.add("fresh");
+    this.write(this.answered, "you", answer("you", step.you));
+    if (step.next?.length) this.offer(step.next);
+    if (step.note) this.add(this.answered, "you", step.note);
+    if (step.claude) this.write(this.answered, "claude", answer("claude", step.claude));
+    else this.withoutClaude();
+    if (step.pretended) {
+      const really = "On this page nothing has really left: it has no inbox, and the address is made up.";
+      this.add(this.answered, "you", really, "aside");
+      this.add(this.asked, "claude", "Claude writes the drafts, but it cannot send them.");
     }
     if (step.recorded) {
       const why = `${step.recorded} This is an answer that it gave to the same question before.`;
-      for (const who of ["you", "claude"]) this.add(this.answered, who, why, "recorded");
+      for (const who of ["you", "claude"]) this.add(this.answered, who, why, "aside");
     }
   }
 
-  withoutClaude(text) {
-    this.write(this.answered, "you", [text]);
-    this.write(this.answered, "claude", ["(No answer from Claude.)"]);
-    if (!this.sent) this.write(this.asked, "claude", ["(Nothing went to Claude.)"]);
+  /** Claude has not said anything. Most times nobody has asked it. */
+  withoutClaude() {
+    if (this.sent) return this.write(this.answered, "claude", ["(No answer from Claude.)"]);
+    this.write(this.asked, "claude", ["(Nothing went to Claude.)"]);
+    this.answered.querySelector(".claude").replaceChildren();
+  }
+
+  /** What the visitor can say next, as buttons. In a low window they would end up behind the form: then it scrolls. */
+  offer(texts) {
+    const buttons = element("div", "next", ...texts.map((text) => askButton(text)));
+    this.answered.querySelector(".you").append(buttons);
+    const inSight = bounds(buttons).bottom + scrollY + 14 - (innerHeight - form.offsetHeight);
+    const atTheTop = bounds(this.whole).top + scrollY;
+    if (inSight > atTheTop) scrollTo({ top: inSight, behavior: calm() ? "auto" : "smooth" });
   }
 
   write(where, who, children) {
@@ -160,6 +191,14 @@ class Turn {
   add(where, who, text, className = "") {
     where.querySelector(`.${who}`).append(element("p", `note ${className}`, text));
   }
+}
+
+/** A button that asks something, as if the visitor had written it. */
+function askButton(text, ...more) {
+  const button = element("button", "", text, ...more);
+  button.type = "button";
+  button.addEventListener("click", () => ask(text));
+  return button;
 }
 
 const name = (text) => element("p", "who", text);
@@ -188,6 +227,7 @@ function post(path, body) {
 async function ask(request) {
   if (busy || !request) return;
   setBusy(true);
+  talk.querySelector(".next")?.remove(); // the buttons under a draft: now it is late for them
   const turn = new Turn(request);
   let finished = false;
   try {
@@ -195,12 +235,12 @@ async function ask(request) {
     if (!response.ok) throw new Error(`status ${response.status}`);
     for await (const step of steps(response)) {
       turn.show(step);
-      finished ||= Boolean(step.answer || step.note);
+      finished ||= Boolean(step.you);
     }
   } catch (problem) {
     console.warn("the answer did not come:", problem.message);
   }
-  if (!finished) turn.withoutClaude("The agent cannot be reached now. Try again in a moment.");
+  if (!finished) turn.show({ you: ["The agent cannot be reached now. Try again in a moment."] });
   setBusy(false);
 }
 
@@ -256,13 +296,9 @@ async function start() {
   const inbox = await (await fetch("inbox")).json();
   showEmails(inbox.emails);
   byId("questions").replaceChildren(
-    ...inbox.questions.map(({ text, language }) => {
-      const button = element("button", "", text);
-      if (language === "it") button.append(" ", element("small", "", "in Italian"));
-      button.type = "button";
-      button.addEventListener("click", () => ask(text));
-      return button;
-    }),
+    ...inbox.questions.map(({ text, language }) =>
+      language === "it" ? askButton(text, " ", element("small", "", "in Italian")) : askButton(text),
+    ),
   );
 }
 

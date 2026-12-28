@@ -4,44 +4,58 @@ import re
 import tomllib
 from dataclasses import replace
 from datetime import datetime
+from operator import itemgetter
 from pathlib import Path
 
-from agent.mask.finder import Checked, Found
+from agent.mask.finder import KINDS
 from agent.sources.email import Email
 
 _STORED = tomllib.loads(Path(__file__).with_name("emails.toml").read_text(encoding="utf-8"))
 _NOW = datetime.now().astimezone()
 
-EMAILS = [Email(email["from"], email["subject"], email["text"].strip(), _NOW) for email in _STORED["email"]]
+EMAILS = [
+    Email(item["from"], item["subject"], item["text"].strip(), _NOW, item["address"]) for item in _STORED["email"]
+]
 REQUESTS = [request["text"] for request in _STORED["request"]]
 
-# What the page says about an email that is not what it seems, by its subject
-TRAPS: dict[str, str] = {email["subject"]: email["trap"] for email in _STORED["email"] if "trap" in email}
+# What the page has about each email on the side of the owner only, by its subject: Claude does not get it
+ASIDE = {item["subject"]: {"address": item["address"], "trap": item.get("trap")} for item in _STORED["email"]}
 
 # The same texts as Claude must see them, first the emails and then the requests, and what is behind each label
 MASKED = [item["masked"].strip() for item in _STORED["email"] + _STORED["request"]]
 LABELS: dict[str, str] = _STORED["labels"]
 
-# What Claude answered to some of the requests, word for word: the page shows it when it cannot ask Claude
-RECORDED: dict[str, str] = {item["text"]: item["answer"].strip() for item in _STORED["request"] if "answer" in item}
+# The ready-made questions of the page, and what Claude answered to them once, word for word: the page shows it when it
+# cannot ask Claude. The answers are by the question as Claude gets it
+_RECORDED = [item for item in _STORED["request"] if "answer" in item]
+READY = [item["text"] for item in _RECORDED]
+ANSWERS = {item["masked"]: item["answer"].strip() for item in _RECORDED}
 
 
 class Inbox:
-    """The emails, as if they had just arrived."""
+    """The emails, as if they had just arrived. A reply goes nowhere: this inbox only counts it."""
 
     def __init__(self):
         now = datetime.now().astimezone()
         self._emails = [replace(email, received=now) for email in EMAILS]
+        self.replies = 0
 
     def since(self, moment: datetime) -> list[Email]:
         return self._emails
 
+    def reply(self, email: Email, text: str, once: str) -> None:
+        self.replies += 1
 
-def by_heart(text: str) -> Checked:
-    """What there is to hide in a text of the demo. The file knows it, so there is no need for the masking engine."""
-    found = [
-        Found(*match.span(), label.rpartition("_")[0], written.lower())
-        for label, written in LABELS.items()
-        for match in re.finditer(re.escape(written), text)
-    ]
-    return Checked(text, sorted(found, key=lambda item: item.start))
+
+class ByHeart:
+    """It answers in place of the masking engine, but only for the demo: the file knows what there is to hide."""
+
+    _kinds = {label: kind for kind, label in KINDS.items()}
+
+    def post(self, path: str, body: dict) -> dict:
+        found = [
+            {"start": match.start(), "end": match.end(), "kind": self._kinds[name], "norm": written.lower()}
+            for name, written in ((label.rpartition("_")[0], written) for label, written in LABELS.items())
+            for match in re.finditer(re.escape(written), body["text"])
+        ]
+        return {"other_language": False, "found": sorted(found, key=itemgetter("start"))}

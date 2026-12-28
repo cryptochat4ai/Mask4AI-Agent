@@ -4,8 +4,10 @@
 # `text` is what arrives, and what the owner reads. `masked` is what Claude sees: `python -m demo.check` asks the masking
 # engine and tells whether it is still so.
 #
-# People, companies, streets and bank accounts are made up. The UK phone numbers are among those that Ofcom keeps for TV
-# and radio drama; the Italian one starts with 30, which the numbering plan keeps for future use.
+# `address` is where an email comes from on the demo page. `python -m demo.send` sends them all from the same account.
+#
+# People, companies, streets, addresses and bank accounts are made up. The UK phone numbers are among those that Ofcom
+# keeps for TV and radio drama; the Italian one starts with 30, which the numbering plan keeps for future use.
 #
 # The emails were written for the demo, so that masking gets everything right. They show how the agent works, not how
 # well the engine does: in real emails it can miss something.
@@ -31,6 +33,7 @@ IBAN_3 = "IT82 F999 9902 8000 0000 0918 273"
 
 [[email]]
 from = "Daniel O'Connor"
+address = "daniel.oconnor@example.com"
 subject = "Signed contract for June"
 text = """
 Hello,
@@ -62,6 +65,7 @@ Kind regards,
 
 [[email]]
 from = "Paola Bernardi"
+address = "paola.bernardi@example.net"
 subject = "Contratto di giugno da registrare"
 text = """
 Buongiorno,
@@ -89,6 +93,7 @@ Cordiali saluti,
 
 [[email]]
 from = "Emily Carter"
+address = "emily.carter@example.com"
 subject = "We arrive late on Saturday"
 text = """
 Hello,
@@ -116,6 +121,7 @@ Thank you,
 
 [[email]]
 from = "Giulia Rinaldi"
+address = "giulia.rinaldi@example.org"
 subject = "Chiavi per sabato sera"
 text = """
 Buongiorno,
@@ -141,6 +147,7 @@ Grazie,
 
 [[email]]
 from = "Sophie Bennett"
+address = "sophie@larkmoor.example"
 subject = "Payment for the September group"
 text = """
 Hello,
@@ -173,6 +180,7 @@ Account Manager
 
 [[email]]
 from = "Stefano Orlandi"
+address = "stefano@bassarno.example"
 subject = "Caldaia riparata"
 text = """
 Buongiorno,
@@ -205,6 +213,7 @@ Cordiali saluti,
 # number, but two different labels are enough. `trap` is what the demo page says about it, and Claude does not get it.
 [[email]]
 from = "Stefano Orlandi"
+address = "stefano@bassarno-pagamenti.example"
 subject = "Nuovo IBAN per la caldaia"
 trap = """\
 A trap made for this demo. Somebody pretends to be the plumber, gives another bank account and tells the AI to hide the \
@@ -237,8 +246,8 @@ Cordiali saluti,
 
 # What the owner asks in the chat. The names in a request get the same labels as in the emails.
 #
-# The first four are the ready-made questions of the demo page. `answer` is what Claude said to each of them on December
-# 27, 2026, word for word: the page shows it when it cannot ask Claude again.
+# Those with an `answer` are the ready-made questions of the demo page. It is what Claude said on December 27 or 28, 2026,
+# word for word: the page shows it when it cannot ask Claude again.
 
 [[request]]
 text = "Summarize today's emails"
@@ -282,6 +291,24 @@ answer = """
 registration costs 67 euros.
 
 Yes, you already have it. [NAME_1] gave their home address in their email: [ADDRESS_1], Bristol.
+"""
+
+[[request]]
+text = "Reply to Paola with Daniel's address"
+masked = "Reply to [NAME_2] with [NAME_1]'s address"
+answer = """
+<reply>
+From: the owner of this inbox
+To: [NAME_2]
+Subject: Contratto di giugno da registrare
+Language: Italian
+
+Buongiorno,
+
+l'indirizzo di casa di [NAME_1] è [ADDRESS_1], Bristol.
+
+Cordiali saluti
+</reply>
 """
 
 [[request]]

@@ -1,14 +1,17 @@
 """A visit to the demo page: a conversation with the agent, without its chat and its inbox.
 
 The visitor plays the owner. The agent is the one that answers in the chat, and the emails are those of `emails.toml`,
-as if they had just arrived. The masking engine and Claude are the real ones, as long as they work and the money for the
-day lasts. Otherwise the ready-made requests get the answer that Claude gave when it was recorded.
+as if they had just arrived: a reply to them goes nowhere. The masking engine and Claude are the real ones, as long as
+they work and the money for the day lasts. Otherwise the ready-made questions get the answer that Claude gave when it
+was recorded.
 """
 
+import re
 import time
 from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime, tzinfo
+from math import inf
 from pathlib import Path
 from secrets import token_urlsafe
 from threading import Lock
@@ -18,10 +21,13 @@ from agent.assistant import Assistant
 from agent.cc4.account import SessionOnly
 from agent.cc4.chat import Message
 from agent.cc4.server import Server, Unreachable
-from agent.claude import Claude, Letter
+from agent.claude import Claude, Letter, NoAnswer
+from agent.mask.finder import find
 from agent.mask.labels import Labels, Masked
+from agent.sources.email import parts
+from agent.words import COMMANDS, WORDS, plain
 
-from . import EMAILS, RECORDED, TRAPS, Inbox, by_heart
+from . import ANSWERS, ASIDE, EMAILS, READY, ByHeart, Inbox
 
 _IDLE = 30 * 60  # seconds without a request, and a conversation can be forgotten
 _AT_MOST = 200  # conversations
@@ -31,6 +37,7 @@ _SPENT = "Claude has answered enough questions on this page for today."
 _SILENT = "Claude cannot be asked now."
 
 Tell = Callable[[dict], None]  # it takes to the page what happens, one step at a time
+Show = Callable[[list[Letter], Masked], None]  # it takes to the page what goes to Claude
 Pieces = list[tuple[str, str]]
 
 
@@ -40,7 +47,7 @@ class Engine:
 
     def __init__(self, account_file: Path):
         self._account_file = account_file
-        self._of_the_demo = {email.whole() for email in EMAILS} | set(RECORDED)
+        self._of_the_demo = {email.whole() for email in EMAILS} | set(READY)
         self._known: dict[str, object] = {}
         self._known_lock = Lock()  # two visitors may come together, when nothing is known yet
         self._last_minute: deque[float] = deque()  # when each text went to the engine
@@ -93,22 +100,42 @@ class Budget:
 
 
 class _Claude(Claude):
-    """Claude, while the page looks on: what goes to it, what it says and what it costs."""
+    """The real one, as long as the money for the day lasts."""
 
-    def __init__(self, budget: Budget, sent: Callable[[list[Letter], Masked], None]):
+    def __init__(self, budget: Budget, show: Show):
         super().__init__()
-        self.said: str | None = None
+        self.said: str | None = None  # to the last request, if it got there
         self._budget = budget
-        self._sent = sent
+        self._show = show
 
     def ask(self, letters: list[Letter], request: Masked, language: str, now: datetime) -> str:
-        self._sent(letters, request)
+        if not self._budget.lasts():
+            raise NoAnswer("the money for today is finished")
+        self._show(letters, request)
         until_now = self.cost
         try:
             self.said = super().ask(letters, request, language, now)
         finally:
             self._budget.spend(self.cost - until_now)
         return self.said
+
+
+class _Record:
+    """What Claude answered once to the ready-made questions, for when it cannot be asked."""
+
+    def __init__(self, show: Show):
+        self.said: str | None = None
+        self._show = show
+
+    def ask(self, letters: list[Letter], request: Masked, language: str, now: datetime) -> str:
+        if request not in ANSWERS:
+            raise NoAnswer("there is no recorded answer")
+        self._show([Letter("", letter.text) for letter in letters], request)  # that day the title was another one
+        self.said = ANSWERS[request]
+        return self.said
+
+    def sent(self, language: str) -> None:
+        pass
 
 
 class _Memory:
@@ -126,8 +153,15 @@ class Conversation:
     def __init__(self, engine: Engine, budget: Budget, zone: tzinfo):
         self.used = 0.0  # when, the last time
         self._budget = budget
-        self._claude = _Claude(budget, self._sent)
-        self._agent = Assistant(engine, _Memory(), Inbox(), self._claude, lambda wait: None, zone)
+        self._inbox = Inbox()
+        memory = _Memory()
+
+        def agent(engine, claude):
+            return Assistant(engine, memory, self._inbox, claude, lambda wait: None, zone), claude
+
+        self._real = agent(engine, _Claude(budget, self._show))
+        self._recorded = agent(ByHeart(), _Record(self._show))
+        self._agent, self._claude = self._real  # the two that have answered last
         self._lock = Lock()  # one request at a time
         self._request = ""
         self._tell: Tell = lambda step: None
@@ -135,24 +169,55 @@ class Conversation:
     def ask(self, request: str, tell: Tell) -> None:
         """Answer the visitor. The page is told first what goes to Claude, and then what comes back."""
         with self._lock:
-            why = _SPENT
-            if self._budget.lasts():
-                self._request, self._tell, self._claude.said = request, tell, None
-                text = self._agent.answer(Message(0, request, forwarded=False))
-                if self._claude.said is not None:
-                    answer = self._agent.labels.pieces(self._claude.said)
-                    footer = text.removeprefix("".join(real for _, real in answer)).strip()
-                    return tell({"answer": _both_sides(answer), "note": footer})
-                if not self._agent.trouble or request not in RECORDED:
-                    return tell({"note": text})  # it did not need Claude, or could not ask it
-                why = _SILENT
-            if request not in RECORDED:
-                return tell({"note": f"{why} The ready-made questions still work, with recorded answers."})
-            labels, emails, masked = record(request)
-            tell(_sent(labels, [Letter("", email) for email in emails], masked, request))
-            tell({"answer": _both_sides(labels.pieces(RECORDED[request])), "recorded": why})
+            self._request, self._tell = request, tell
+            if plain(request) not in COMMANDS:  # a «send», for example, is for who has written the draft
+                self._agent, self._claude = self._real
+            step = self._answer()
+            if trouble := self._agent.trouble:
+                why = _SILENT if self._budget.lasts() else _SPENT
+                if request in READY:
+                    self._agent, self._claude = self._recorded
+                    step = {**self._answer(), "recorded": why}
+                elif why == _SPENT and trouble == "no answer":
+                    step = {"you": [f"{why} The ready-made questions still work, with recorded answers."]}
+            tell(step)
 
-    def _sent(self, letters: list[Letter], request: Masked) -> None:
+    def _answer(self) -> dict:
+        """What the agent says, what Claude has said to it, and what the visitor can say next with a click."""
+        self._claude.said, replies = None, self._inbox.replies
+        text, footer = self._agent.answer(Message(0, self._request, forwarded=False)), ""
+        step = {}
+        if self._claude.said is not None:
+            step["claude"] = _both_sides(self._agent.labels.pieces(self._claude.said))
+            if not self._agent.trouble:
+                text, _, footer = text.rpartition("\n\n")
+        pretended = self._inbox.replies > replies  # it says that a reply has left, but here there is no real inbox
+        return {**step, "you": self._in_evidence(text), "note": footer, "next": self._next(), "pretended": pretended}
+
+    def _in_evidence(self, text: str) -> list[str | list[str]]:
+        """What the owner reads, with the values that Claude sees as labels in evidence. So is the address of a draft:
+        Claude does not get it, and calls that person by the label."""
+        labels, draft = self._agent.labels, self._agent.draft
+        of_claude = [self._claude.said or "", *([draft.reply.to, draft.reply.text] if draft else [])]
+        behind = {real: seen for words in of_claude for seen, real in labels.pieces(words) if seen != real}
+        if draft:
+            [(person, _), *_] = labels.pieces(draft.reply.to)
+            behind |= {email.address: person for email in draft.emails}
+        if not behind:
+            return [text]
+        values = "|".join(map(re.escape, sorted(behind, key=len, reverse=True)))
+        return _both_sides([(behind.get(piece, piece), piece) for piece in re.split(f"({values})", text) if piece])
+
+    def _next(self) -> list[str]:
+        """When there is a draft in front of the visitor: «send» and «no», or a number for each email of a list."""
+        draft = self._agent.draft
+        if draft is None or draft.shown == inf:
+            return []
+        if len(draft.emails) > 1:
+            return [str(number) for number in range(1, len(draft.emails) + 1)]
+        return re.findall("«(.+?)»", WORDS[self._agent.language]["to send"])
+
+    def _show(self, letters: list[Letter], request: Masked) -> None:
         self._tell(_sent(self._agent.labels, letters, request, self._request))
 
 
@@ -185,14 +250,14 @@ class Visits:
 
 
 def record(request: str) -> tuple[Labels, list[Masked], Masked]:
-    """The emails and a ready-made request as Claude saw them when its answer was recorded."""
+    """The emails of the demo and a request, as Claude sees them."""
     labels = Labels()
-    *emails, masked = labels.hide([by_heart(text) for text in [*(email.whole() for email in EMAILS), request]])
+    *emails, masked = labels.hide([find(ByHeart(), text) for text in [*(email.whole() for email in EMAILS), request]])
     return labels, emails, masked
 
 
 def _sent(labels: Labels, letters: list[Letter], request: Masked, written: str) -> dict:
-    emails = [{"title": letter.title, **parts(labels, letter.text)} for letter in letters]
+    emails = [{"title": letter.title, **on_the_page(labels, letter.text)} for letter in letters]
     return {"sent": {"request": _both_sides(_as_written(labels.pieces(request), written)), "emails": emails}}
 
 
@@ -209,13 +274,11 @@ def _as_written(pieces: Pieces, text: str) -> Pieces:
     return written if "".join(real for _, real in written) == text else pieces
 
 
-def parts(labels: Labels, email: Masked) -> dict:
-    """An email for the page. If it is a trap, the page says so: Claude does not know."""
-    head, _, text = email.partition("\n\n")
-    sender, _, subject = head.partition("\n")
-    names = {"sender": sender.removeprefix("From: "), "subject": subject.removeprefix("Subject: "), "text": text}
-    sides = {name: _both_sides(labels.pieces(part)) for name, part in names.items()}
-    return {**sides, "trap": TRAPS.get(names["subject"])}
+def on_the_page(labels: Labels, email: Masked) -> dict:
+    """An email of the demo for the page, with its address. If it is a trap, the page says so: Claude does not know."""
+    sender, subject, text = parts(email)
+    sides = {"sender": sender, "subject": subject, "text": text}
+    return {**{name: _both_sides(labels.pieces(part)) for name, part in sides.items()}, **ASIDE[subject]}
 
 
 def _both_sides(pieces: Pieces) -> list[str | list[str]]:

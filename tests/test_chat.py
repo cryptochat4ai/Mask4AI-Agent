@@ -74,6 +74,13 @@ class Chat(unittest.TestCase):
         with self.ignored(2):
             self.assertEqual(self.read(), ["this morning"])
 
+    def test_when_it_was_written_is_inside_the_sealed_message(self):
+        """The server cannot change it: a «send» that it holds back is still older than the draft."""
+        written = datetime.now(UTC) - timedelta(minutes=5)
+        self.fake.write("send", written=written)
+        [message] = self.chat.new_messages()
+        self.assertAlmostEqual(message.written, written.timestamp(), delta=1)
+
     def test_a_new_key_offered_by_the_server_is_not_trusted(self):
         for version in (1, 2):
             self.fake.keys[OWNER] = new_key(version)

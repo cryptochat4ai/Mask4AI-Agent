@@ -2,8 +2,8 @@ import random
 import re
 import unittest
 
-from agent.mask.finder import KINDS, Checked, Found
-from agent.mask.labels import Labels
+from agent.mask.finder import KINDS, UNSURE, Checked, Found
+from agent.mask.labels import Labels, tidy
 
 _MARK = re.compile(r"<([A-Z_]+) ([^>|]*)(?:\|([^>]*))?>", re.DOTALL)
 
@@ -143,7 +143,7 @@ class Reveal(unittest.TestCase):
         self.assertEqual(table.reveal("[NAME_1] [NAME_2]"), "Ann O'Hara [NAME_2]")
 
     def test_every_kind_comes_back_even_without_the_brackets(self):
-        for kind in KINDS:
+        for kind in [*KINDS.values(), UNSURE]:
             table = Labels()
             table.hide([marked(f"<{kind} one> <{kind} two>")])
             text = f"[{kind}_1], {kind}_2: ([{kind}_1]) [{kind}_1, {kind}_2] {kind}_12 [{kind}_3] A{kind}_1 {kind}_1b"
@@ -154,6 +154,16 @@ class Reveal(unittest.TestCase):
 
     def test_labels_that_do_not_exist_stay(self):
         self.assertEqual(Labels().reveal("[NAME_1] [name_1] [1] []"), "[NAME_1] [name_1] [1] []")
+
+    def test_the_labels_that_claude_made_up(self):
+        table = Labels()
+        table.hide([marked("<NAME Ann Lee> <PHONE 4420>")])
+        self.assertEqual(table.unknown("[NAME_1], NAME_1, [PHONE_1] and NO_LABEL"), [])
+        self.assertEqual(table.unknown("[NAME_2] or PHONE_1 or IBAN_1"), ["[NAME_2]", "IBAN_1"])
+
+    def test_two_texts_that_say_the_same(self):
+        self.assertEqual(tidy("Re:  [NAME_1]\nand NAME_2"), tidy("RE: NAME_1 And [Name_2]"))
+        self.assertNotEqual(tidy("[NAME_1]"), tidy("[NAME_11]"))
 
     def test_how_many_things_are_hidden(self):
         table = Labels()

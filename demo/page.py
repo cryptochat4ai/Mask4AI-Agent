@@ -22,8 +22,8 @@ from threading import BoundedSemaphore
 from agent.folder import agent_folder
 from agent.words import language_of
 
-from . import RECORDED
-from .visit import Budget, Engine, Visits, parts, record
+from . import READY
+from .visit import Budget, Engine, Visits, on_the_page, record
 
 log = logging.getLogger(__name__)
 
@@ -112,7 +112,7 @@ def listen(visits: Visits, address: str, port: int) -> ThreadingHTTPServer:
             code, visit = visits.conversation(conversation, zone)
             self._tell({"conversation": code})
             if not turns.acquire(timeout=_PATIENCE):
-                return self._tell({"note": "Many people are asking now: try again in a minute."})
+                return self._tell({"you": ["Many people are asking now: try again in a minute."]})
             try:
                 visit.ask(request, self._tell)
             finally:
@@ -152,8 +152,8 @@ def _contents() -> dict[str, tuple[bytes, str]]:
     files = {f"/{file.name}": (file.read_bytes(), _KINDS[file.suffix]) for file in _WEB.iterdir()}
     labels, emails, _ = record("")
     inbox = {
-        "emails": [parts(labels, email) for email in emails],
-        "questions": [{"text": text, "language": language_of(text)} for text in RECORDED],
+        "emails": [on_the_page(labels, email) for email in emails],
+        "questions": [{"text": text, "language": language_of(text)} for text in READY],
     }
     files["/"] = files.pop("/index.html")
     files["/inbox"] = json.dumps(inbox, ensure_ascii=False).encode(), "application/json"

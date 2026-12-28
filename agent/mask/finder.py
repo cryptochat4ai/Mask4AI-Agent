@@ -11,7 +11,7 @@ from ..cc4.server import Refused, Server, Unreachable
 LONGEST = 6_000  # characters that the engine reads in one text
 
 UNSURE = "HIDDEN"  # perhaps personal, perhaps not: the engine cannot tell, so it is hidden too
-_KINDS = {  # what the engine finds, and what the labels call it
+KINDS = {  # what the engine finds, and what the labels call it
     "NOME": "NAME",
     "NASCITA": "BIRTH_DATE",
     "INDIRIZZO": "ADDRESS",
@@ -27,7 +27,6 @@ _KINDS = {  # what the engine finds, and what the labels call it
     "URL": "LINK",
     "CATASTO": "PROPERTY",
 }
-KINDS = [*_KINDS.values(), UNSURE]
 
 
 class NotMasked(Exception):
@@ -80,7 +79,7 @@ def _check_order(items: list[dict], length: int) -> None:
 
 
 def _found(item: dict, text: str) -> Found:
-    start, kind, norm = item["start"], _KINDS.get(item["kind"], UNSURE), item["norm"].replace("’", "'")
+    start, kind, norm = item["start"], KINDS.get(item["kind"], UNSURE), item["norm"].replace("’", "'")
     if kind == "NAME":
         norm = norm.replace(",", " ")  # «O'Connor, Daniel»
     if kind == "PHONE":

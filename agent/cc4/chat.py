@@ -4,7 +4,7 @@ import json
 import logging
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from . import base64url
@@ -21,6 +21,7 @@ class Message:
     id: int
     text: str
     forwarded: bool  # somebody else's words, passed on by the owner
+    written: float = field(default_factory=time.time)  # when, by the clock of the owner
 
 
 class NoOwner(Exception):
@@ -95,9 +96,10 @@ class OwnerChat:
         envelope = json.loads(self._account.keys[row["kv"]].open(nonce, sealed, writer=self._owner_key))
         if (envelope["from"], envelope["to"]) != (self._owner_name, self._account.username):
             raise CannotOpen("the names inside are not those of this chat")
-        if not self._memory.first_time(nonce + sealed, datetime.fromisoformat(envelope["ts"]).timestamp()):
+        written = datetime.fromisoformat(envelope["ts"]).timestamp()
+        if not self._memory.first_time(nonce + sealed, written):
             raise CannotOpen("it is a copy, or more than a day old")
-        return Message(row["id"], text=str(envelope.get("text") or ""), forwarded="fwd" in envelope)
+        return Message(row["id"], str(envelope.get("text") or ""), forwarded="fwd" in envelope, written=written)
 
     def reply(self, text: str) -> None:
         """Write to the owner, as a 🙈 Private message: one that no AI may read, not even the owner's in the app."""

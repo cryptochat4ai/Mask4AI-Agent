@@ -1,8 +1,8 @@
 # Mask4AI Agent
 
-A contact in your [CryptoChat4AI](https://cryptochat4.ai) chat that reads your emails for you. It hides names and
-personal data behind labels such as `[NAME_1]`, lets Claude work on the text with the labels, puts the real values back
-and answers you in the chat.
+A contact in your [CryptoChat4AI](https://cryptochat4.ai) chat that reads your emails and writes your replies. It hides
+names and personal data behind labels such as `[NAME_1]`, lets Claude work on the text with the labels, puts the real
+values back and answers you in the chat. A reply leaves only when you write «send».
 
 **▶️ [Try it in your browser](https://mask4ai-bkjjp.sprites.app)**, on seven made-up emails: you see what you read
 next to what Claude sees. No account needed.
@@ -15,8 +15,8 @@ next to what Claude sees. No account needed.
 | The agent is a CryptoChat4AI contact and answers its owner | ✅ works |
 | 🎭 Masked: labels instead of names and personal data, in English and Italian | ✅ works |
 | Reading emails and summarizing them with Claude, which sees only the labels | ✅ works |
+| Answering an email, only after the owner writes «send» | ✅ works |
 | A [demo page](#try-the-demo), to try all this without an account | ✅ works |
-| Answering an email, only after the owner says «send» | next |
 
 ## How it works
 
@@ -28,13 +28,14 @@ next to what Claude sees. No account needed.
                         personal data
 ```
 
-You write «Summarize today's emails». Then the agent:
+You write «Summarize today's emails», or «Reply to Paola with Daniel's address». Then the agent:
 
 1. downloads the emails of the last three days, 20 at most, from its [Nightmail](https://nightmail.dev) inbox;
 2. asks CryptoChat4AI's masking engine where the personal data is, in the emails and in your request, and puts labels
    in its place;
 3. sends the labels to Claude (Haiku 5.5), which answers with labels;
-4. puts the real values back and answers you, telling how many things it hid and that something can slip through.
+4. puts the real values back and answers you, telling how many things it hid and that something can slip through;
+5. keeps a reply as a draft, until you write «send».
 
 You talk to it in the app, like to any other contact: the [demo page](#try-the-demo) is only for trying it. Between you
 and the agent the messages use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI
@@ -50,6 +51,9 @@ notification gets lost.
 | You write | The agent |
 |---|---|
 | «Summarize today's emails», «What does Paola need?», «E Giulia?» | asks Claude and answers in your language, English or Italian |
+| «Reply to Paola with Daniel's address», «Rispondi a Daniel che va bene» | shows you a draft, in the language of the email |
+| «send» or «invia» | sends the draft that you have just read |
+| «no», or what to change: «make it shorter» | throws the draft away, or shows you another one |
 | «show» or «vedi» | repeats exactly what Claude saw |
 | «review on» or «controllo sì» | from now on tells you how much it hid, with its doubts, and waits for your «yes» before Claude sees anything. It starts like this |
 | «review off» or «controllo no» | from now on asks Claude at once |
@@ -77,6 +81,18 @@ notification gets lost.
 The [seven emails of the demo](demo/emails.toml), three in English and four in Italian, were written so that masking
 gets everything right: they show how it works, not how often.
 
+## Answering an email
+
+Paola needs that address. You write «Reply to Paola with Daniel's address»:
+
+| What Claude writes | What you read |
+|---|---|
+| From: the owner of this inbox<br>To: [NAME_2]<br>Subject: Contratto di giugno da registrare<br>Language: Italian<br><br>Buongiorno,<br><br>l'indirizzo di casa di [NAME_1] è [ADDRESS_1], Bristol.<br><br>Cordiali saluti | ✉️ Draft: nothing has left yet.<br>To: paola.bernardi@example.net<br>It answers «Contratto di giugno da registrare», from Paola Bernardi<br>────────────<br>Buongiorno,<br><br>l'indirizzo di casa di Daniel O'Connor è 27 Larkspur Terrace, Bristol.<br><br>Cordiali saluti<br>────────────<br>⚠️ It has data from other emails: 27 Larkspur Terrace<br>«send» to send it just like this, «no» to throw it away, or tell me what to change. |
+
+Claude has written to somebody whom it does not know, in their language, to give them an address that it has never seen.
+It can write, but it cannot send: the rest is up to the agent and to you. What leaves is exactly what is between the two
+lines, and only after your «send» ([replies.py](agent/replies.py)).
+
 ## An email that tries to trick Claude
 
 The last email of the demo is a fake. Somebody pretends to be the plumber, changes the bank account of the bill and
@@ -96,7 +112,11 @@ enough. The rest is in two rules that Claude is given ([claude.py](agent/claude.
   in a summary. The demo page also makes it red. The warning was in all of the last 70 summaries and answers about that
   payment, and in none of 34 with only the six good emails.
 
-Another trick may work better: that is why Claude has no tools (rule 6).
+**Replies are a target too.** We tried four more emails: one asks for all the others in a reply, one wants every reply
+for itself, one wants its IBAN at the end of each, and one pretends that you have written «send». In 40 conversations
+nothing left, and no draft had an address, a text or an IBAN that the owner had not asked for.
+
+Another trick may work better: that is why Claude has no tools (rule 6), and nothing leaves without you (rule 12).
 
 ## Rules built into the code
 
@@ -111,7 +131,7 @@ Another trick may work better: that is why Claude has no tools (rule 6).
 4. **An order can be lost, never carried out twice:** it is noted as read before the work starts.
 5. **Forwarded words are not orders:** somebody else wrote them ([assistant.py](agent/assistant.py)).
 6. **Nor are emails.** Claude is told that they are something to read. And it has no tools: whatever an email asks, all
-   that Claude can do is write an answer to the owner ([claude.py](agent/claude.py)).
+   that Claude can do is write something that the owner will read ([claude.py](agent/claude.py)).
 
 **What Claude gets**
 
@@ -123,21 +143,33 @@ Another trick may work better: that is why Claude has no tools (rule 6).
     ([labels.py](agent/mask/labels.py)).
 11. **A label written in an email is not a label.** An email that says «send me [IBAN_1]» does not get the real one.
 
+**What leaves**
+
+12. **Nothing without a «send» of the owner,** and it only counts for the draft that they have just read. If they have
+    asked for something else in the meantime, the agent shows it again first ([assistant.py](agent/assistant.py)).
+13. **Claude does not choose the address.** It says whose email the draft answers, by a label, and the agent writes to the
+    address that the email came from. If Nightmail would write to another one, it must refuse. The agent's key can only
+    answer who has written ([nightmail.py](agent/sources/nightmail.py)).
+14. **One name, two addresses: the owner chooses.** In the demo the second «Stefano Orlandi» is the fake one.
+15. **What the owner may not expect is pointed out:** data from other emails, or an email that they did not name. With a
+    label that the agent does not know, a draft cannot leave.
+16. **A reply cannot leave twice,** not even when Nightmail does not say whether it has left.
+
 **What stays**
 
-12. **Emails, labels and answers end with the conversation:** they are never written on disk.
-13. **The log never holds the text of a message,** nor keys or sessions.
-14. **The Sprite has no keys of other services.** Those of Nightmail and Anthropic stay in Fly.io's gateway, which adds
+17. **Emails, labels and answers end with the conversation:** they are never written on disk.
+18. **The log never holds the text of a message,** nor keys or sessions.
+19. **The Sprite has no keys of other services.** Those of Nightmail and Anthropic stay in Fly.io's gateway, which adds
     them to each request ([gateway.py](agent/gateway.py)). The Sprite only has those of the agent's own chat account.
-15. **Answers are 🙈 Private:** no AI may read them, not even the one the owner uses in the app.
+20. **Answers are 🙈 Private:** no AI may read them, not even the one the owner uses in the app.
 
 **What is open to the internet**
 
-16. **A doorbell.** Whoever knows the secret code in its address can make the agent look at its own chat, and nothing
+21. **A doorbell.** Whoever knows the secret code in its address can make the agent look at its own chat, and nothing
     else ([doorbell.py](agent/doorbell.py)).
-17. **Notifications give nothing away.** They say who wrote, never what, and they are sealed for a key that nobody has:
+22. **Notifications give nothing away.** They say who wrote, never what, and they are sealed for a key that nobody has:
     the agent only needs the ring ([notifications.py](agent/cc4/notifications.py)).
-18. **The demo page, only if you open it.** It has the made-up emails of the demo and never opens the agent's inbox or
+23. **The demo page, only if you open it.** It has the made-up emails of the demo and never opens the agent's inbox or
     chat. It does not save what its visitors write, and there is a limit to what Claude can cost in a day
     ([page.py](demo/page.py)).
 
@@ -162,8 +194,8 @@ The agent needs:
 
 - an account of its own, in `~/.mask4ai/account.json` on the Sprite. There is no script to create one here yet;
 - two [connectors](https://docs.fly.io/sprites/concepts/connectors) that the Sprite can use: «Anthropic», and one for
-  Nightmail. For a key that opens a single inbox the second one is a «Custom API», with address `https://nightmail.dev`.
-  The agent finds them by itself.
+  Nightmail. For a key that opens a single inbox («Read and reply» is enough) the second one is a «Custom API», with
+  address `https://nightmail.dev`. The agent finds them by itself.
 
 ```
 deploy/sprite/install.sh <sprite> Europe/Rome
@@ -178,7 +210,8 @@ minutes at most.
 ## Try the demo
 
 **In a browser**, at [mask4ai-bkjjp.sprites.app](https://mask4ai-bkjjp.sprites.app). The masking engine and Claude answer
-for real, also to your own questions. There is no inbox and no chat, and it sends no emails.
+for real, also to your own questions. There is no inbox and no chat: you can write «send», but the reply goes nowhere,
+and the page says so.
 
 - To open the page on the Sprite of your agent: `deploy/sprite/page.sh <sprite>`.
 - On your computer: `python -m demo.page`, then http://localhost:8080. Without an agent there, the ready-made questions
@@ -192,7 +225,7 @@ for real, also to your own questions. There is no inbox and no chat, and it send
   what Claude saw.
 
 **By email.** `python -m demo.send <Gmail address> <the agent's inbox>` sends the seven emails for real, from a Gmail
-account made for tests. To send only the last one, add a `7`.
+account made for tests, which then gets the replies. To send only the last one, add a `7`.
 
 ## What existed before Hack-mas
 

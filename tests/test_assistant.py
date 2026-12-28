@@ -42,11 +42,17 @@ class Inbox:
     def __init__(self):
         self.emails: list[Email] = []
         self.problem: Exception | None = None
+        self.sent: list[tuple[str, str, str]] = []  # the replies: address, text, mark
 
     def since(self, moment: datetime) -> list[Email]:
         if self.problem:
             raise self.problem
         return [email for email in self.emails if email.received >= moment]
+
+    def reply(self, email: Email, text: str, once: str) -> None:
+        self.sent.append((email.address, text, once))
+        if self.problem:
+            raise self.problem
 
 
 class Claude:
@@ -58,6 +64,7 @@ class Claude:
         self.texts: list[list[Masked]] = []  # the same emails
         self.requests: list[Masked] = []
         self.languages: list[str] = []
+        self.knows_of = 0  # drafts that have been sent
 
     def ask(self, letters, request, language, now):
         self.titles.append([letter.title for letter in letters])
@@ -67,6 +74,9 @@ class Claude:
         if isinstance(self.says, Exception):
             raise self.says
         return self.says
+
+    def sent(self, language: str) -> None:
+        self.knows_of += 1
 
 
 class Case(unittest.TestCase):
@@ -95,11 +105,18 @@ class Case(unittest.TestCase):
             for word in PERSONAL:
                 self.assertNotIn(word, text)
 
-    def email(self, text: str, sender: str = "Ann Lee", subject: str = "Hello", ago: timedelta = timedelta()) -> None:
-        self.inbox.emails.append(Email(sender, subject, text, NOW - ago))
+    def email(
+        self,
+        text: str,
+        sender: str = "Ann Lee",
+        subject: str = "Hello",
+        ago: timedelta = timedelta(),
+        address: str = "ann@example.com",
+    ) -> None:
+        self.inbox.emails.append(Email(sender, subject, text, NOW - ago, address))
 
-    def write(self, text: str, forwarded: bool = False) -> str:
-        return self.assistant.answer(Message(1, text, forwarded))
+    def write(self, text: str, forwarded: bool = False, **when: float) -> str:
+        return self.assistant.answer(Message(1, text, forwarded, **when))
 
 
 class WithoutReview(Case):

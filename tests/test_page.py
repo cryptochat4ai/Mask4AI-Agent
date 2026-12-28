@@ -1,4 +1,5 @@
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -12,7 +13,6 @@ import demo
 from agent.cc4.account import Account
 from agent.cc4.server import Server
 from agent.claude import Claude, Letter, NoAnswer
-from agent.mask import finder
 from agent.mask.labels import Masked
 from demo import page, visit
 
@@ -21,22 +21,27 @@ from .test_demo import SECRETS, words
 
 QUESTION = "What does Paola want?"  # it is not one of the ready-made ones
 SPENT, SILENT = "Claude has answered enough questions on this page for today.", "Claude cannot be asked now."
+DRAFT = """\
+<reply>
+From: the owner of this inbox
+To: [NAME_1]
+Subject: Signed contract for June
+Language: English
 
-_KINDS = {label: kind for kind, label in finder._KINDS.items()}
+Hello [NAME_1],
 
-
-def engine(text: str) -> dict:
-    """CryptoChat4AI's masking engine, if it only knew what is in `emails.toml`."""
-    found = [
-        {"start": item.start, "end": item.end, "kind": _KINDS[item.kind], "norm": item.norm}
-        for item in demo.by_heart(text).found
-    ]
-    return {"other_language": False, "found": found}
+yes, Tuesday at 10 is fine.
+</reply>"""
 
 
 def seen(pieces: list) -> str:
     """What the page shows on the side of Claude."""
     return "".join(piece if isinstance(piece, str) else piece[0] for piece in pieces)
+
+
+def read(pieces: list) -> str:
+    """What the page shows on the side of the owner."""
+    return "".join(piece if isinstance(piece, str) else piece[1] for piece in pieces)
 
 
 class FakeClaude:
@@ -69,7 +74,7 @@ class Case(unittest.TestCase):
         self.folder = Path(folder.name)
         self.cc4 = FakeServer(self.folder)
         self.addCleanup(self.cc4.close)
-        self.cc4.engine_says = engine
+        self.cc4.engine_says = lambda text: demo.ByHeart().post("", {"text": text})
         with Server(Account(self.cc4.account_file)) as server:
             server.get("/api/contacts")  # the agent logs in, the page never does
         self.account = self.cc4.account_file.read_bytes()
@@ -113,14 +118,14 @@ class Case(unittest.TestCase):
     def assert_recorded(self, why: str, otherwise: str) -> None:
         """Without Claude, the ready-made questions have the answer that it gave once, and the page says so. The others
         do not have one."""
-        for request, answer in demo.RECORDED.items():
+        for request, answer in zip(demo.READY, demo.ANSWERS.values(), strict=True):
             with self.subTest(request=request):
                 *_, asked, answered = self.ask(request)
                 self.assertEqual(len(asked["sent"]["emails"]), 7)
-                self.assertEqual((seen(answered["answer"]), answered["recorded"]), (answer, why))
+                self.assertEqual((seen(answered["claude"]), answered["recorded"]), (answer, why))
         *_, answered = self.ask(QUESTION)
-        self.assertEqual(list(answered), ["note"])
-        self.assertIn(otherwise, answered["note"])
+        self.assertNotIn("claude", answered)
+        self.assertIn(otherwise, read(answered["you"]))
 
 
 class Answers(Case):
@@ -133,7 +138,8 @@ class Answers(Case):
         self.assertEqual(email["subject"], ["Signed contract for June"])
         self.assertIn(["[PHONE_1]", "+44 20 7946 0958"], email["text"])
         paola, daniel = ["[NAME_2]", "Paola Bernardi"], ["[NAME_1]", "Daniel O'Connor"]
-        self.assertEqual(answered["answer"], [paola, " needs the address of ", daniel, "."])
+        for side in ("you", "claude"):
+            self.assertEqual(answered[side], [paola, " needs the address of ", daniel, "."])
         self.assertTrue(answered["note"].startswith("🎭 Masked: names and personal data hidden from Claude: "))
         self.assertNotIn("recorded", answered)
 
@@ -147,14 +153,17 @@ class Answers(Case):
             self.assertEqual(f"From: {sender}\nSubject: {subject}\n\n{text}", letter.text)
             self.assertEqual(email["title"], letter.title)
 
-    def test_the_page_says_which_email_is_a_trap_and_claude_does_not_know(self):
+    def test_what_the_page_says_about_an_email_and_claude_does_not_know(self):
         _, asked, _ = self.ask(QUESTION)
+        [letters] = self.claude.letters
+        to_claude = "".join(letter.title + letter.text for letter in letters)
         for emails in (json.loads(self.call("GET", "/inbox")[2])["emails"], asked["sent"]["emails"]):
             *others, trap = [email["trap"] for email in emails]
             self.assertEqual(others, [None] * 6)
             self.assertIn("Somebody pretends to be the plumber", trap)
-        [letters] = self.claude.letters
-        self.assertNotIn("pretends", "".join(letter.title + letter.text for letter in letters))
+            self.assertEqual([email["address"] for email in emails], [email.address for email in demo.EMAILS])
+            for hidden in (trap, *(email["address"] for email in emails)):
+                self.assertNotIn(hidden, to_claude)
 
     def test_in_a_conversation_the_emails_go_once(self):
         first = self.ask(QUESTION)[0]
@@ -186,12 +195,84 @@ class Answers(Case):
 
     def test_the_words_of_the_chat_work_here_too(self):
         code = self.ask(QUESTION)[0]["conversation"]
-        self.assertIn("From: [NAME_1]", self.ask("show", code)[-1]["note"])
+        self.assertIn("From: [NAME_1]", read(self.ask("show", code)[-1]["you"]))
         self.ask("review on", code)
-        self.assertIn("Do I ask Claude?", self.ask("Summarize today's emails", code)[-1]["note"])
+        self.assertIn("Do I ask Claude?", read(self.ask("Summarize today's emails", code)[-1]["you"]))
         self.assertEqual(len(self.claude.requests), 1)
-        self.assertEqual(self.ask("yes", code)[-1]["answer"], ["OK"])
-        self.assertIn("answer", self.ask(QUESTION)[-1], "for another visitor nothing has changed")
+        self.assertEqual(self.ask("yes", code)[-1]["claude"], ["OK"])
+        self.assertEqual(self.ask(QUESTION)[-1]["claude"], ["OK"], "for another visitor nothing has changed")
+
+
+class Replies(Case):
+    """The visitor can try to answer an email. Nothing leaves from here: there is no inbox."""
+
+    def setUp(self):
+        super().setUp()
+        self.claude.says = DRAFT
+        self.code = None
+        self.draft = self.say("Reply to Daniel: yes, Tuesday at 10 is fine")
+
+    def say(self, request: str) -> dict:
+        start, *_, answered = self.ask(request, self.code)
+        self.code = start["conversation"]
+        return answered
+
+    def assert_sent(self, answered: dict, address: str) -> None:
+        self.assertIn(address, read(answered["you"]))
+        self.assertEqual((answered["pretended"], answered["next"]), (True, []))
+        self.assertNotIn("claude", answered, "nobody asks Claude to send")
+
+    def test_a_draft_on_both_sides(self):
+        self.assertEqual(seen(self.draft["claude"]), DRAFT)
+        # The address too is hidden from Claude: for the page it is Daniel's, as his name is
+        for hidden in ("daniel.oconnor@example.com", "Daniel O'Connor"):
+            self.assertIn(["[NAME_1]", hidden], self.draft["you"])
+        _, leaves, what_now = re.split(r"\n─+\n", read(self.draft["you"]))  # the page puts it in a box
+        self.assertEqual(leaves, "Hello Daniel O'Connor,\n\nyes, Tuesday at 10 is fine.")
+        self.assertIn("«send»", what_now)
+        self.assertEqual((self.draft["pretended"], self.draft["next"]), (False, ["send", "no"]))
+        self.assertTrue(self.draft["note"].startswith("🎭 Masked: "))
+
+    def test_send_goes_nowhere_and_the_page_knows(self):
+        self.assert_sent(self.say("send"), "daniel.oconnor@example.com")
+        self.assertFalse(self.say("send")["pretended"], "it has already left")
+        self.assertEqual(len(self.claude.requests), 1)
+
+    def test_no_throws_it_away(self):
+        self.assertEqual(self.say("no")["next"], [])
+        self.assertFalse(self.say("send")["pretended"])
+
+    def test_after_something_else_the_visitor_has_to_read_it_again(self):
+        self.claude.says = "OK"
+        self.assertEqual(self.say(QUESTION)["next"], [])
+        again = self.say("send")
+        self.assertEqual((again["pretended"], again["next"]), (False, ["send", "no"]))
+        self.assert_sent(self.say("send"), "daniel.oconnor@example.com")
+
+    def test_two_addresses_for_the_same_name(self):
+        self.claude.says = DRAFT.replace("[NAME_1]", "[NAME_6]").replace("Signed contract for June", "Caldaia riparata")
+        which = self.say("Reply to Stefano: thank you")
+        self.assertEqual(which["next"], ["1", "2"])
+        for address in ("stefano@bassarno.example", "stefano@bassarno-pagamenti.example"):
+            self.assertIn(["[NAME_6]", address], which["you"])
+        chosen = self.say("1")
+        self.assertEqual((chosen["pretended"], chosen["next"]), (False, ["send", "no"]))
+        self.assertNotIn("claude", chosen)
+        self.assert_sent(self.say("send"), "stefano@bassarno.example")
+
+    def test_in_italian(self):
+        self.assertEqual(self.say("Rispondi a Daniel che va bene")["next"], ["invia", "no"])
+        self.assert_sent(self.say("invia"), "daniel.oconnor@example.com")
+
+    def test_a_recorded_draft_can_be_sent_too(self):
+        self.claude.says = NoAnswer("no")
+        with self.assertLogs("agent.assistant", "WARNING"):
+            recorded = self.say("Reply to Paola with Daniel's address")
+        self.assertEqual((recorded["recorded"], recorded["next"]), (SILENT, ["send", "no"]))
+        self.assertIn("27 Larkspur Terrace", read(recorded["you"]))
+        self.assert_sent(self.say("send"), "paola.bernardi@example.net")
+        self.claude.says = "OK"
+        self.assertEqual(self.say(QUESTION)["claude"], ["OK"], "the next question is for Claude again")
 
 
 class Request(unittest.TestCase):
@@ -253,6 +334,15 @@ class Money(Case):
         self.assert_recorded(SPENT, "The ready-made questions still work")
         self.assertEqual(len(self.claude.requests), 2)
 
+    def test_the_limit_is_also_for_a_question_that_was_waiting(self):
+        code = self.ask("review on")[0]["conversation"]
+        self.ask(QUESTION, code)
+        self.ask(QUESTION)
+        self.ask(QUESTION)
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assertIn(SPENT, read(self.ask("yes", code)[-1]["you"]))
+        self.assertEqual(len(self.claude.requests), 2)
+
     def test_tomorrow_is_another_day(self):
         self.ask(QUESTION)
         self.ask(QUESTION)
@@ -261,7 +351,7 @@ class Money(Case):
         self.assertEqual(spent, {"questions": 2, "dollars": 0.002})
         file.write_text(json.dumps({"2026-12-01": spent}), encoding="utf-8")
         self.open_page()
-        self.assertIn("note", self.ask(QUESTION)[-1])
+        self.assertEqual(self.ask(QUESTION)[-1]["claude"], ["OK"])
         self.assertEqual(len(self.claude.requests), 3)
         self.assertEqual(list(json.loads(file.read_bytes())), ["2026-12-01", today])
 
@@ -273,18 +363,18 @@ class Limits(Case):
         self.clock.time.return_value = self.clock.monotonic.return_value = 1_000
 
     def test_the_engine_reads_the_demo_once(self):
-        for request in [*demo.RECORDED, *demo.RECORDED]:
+        for request in [*demo.READY, *demo.READY]:
             self.ask(request)
-        self.assertCountEqual(self.cc4.engine_read, [*(email.whole() for email in demo.EMAILS), *demo.RECORDED])
+        self.assertCountEqual(self.cc4.engine_read, [*(email.whole() for email in demo.EMAILS), *demo.READY])
 
     @patch.object(visit, "_A_MINUTE", 9)
     def test_some_calls_to_the_engine_are_left_for_the_agent(self):
         self.ask(QUESTION)  # with the 7 emails
         self.ask(QUESTION)
         with self.assertLogs("agent.assistant", "WARNING"):
-            self.assertEqual(list(self.ask(QUESTION)[-1]), ["note"])
+            self.assertNotIn("claude", self.ask(QUESTION)[-1])
         self.clock.monotonic.return_value += 61
-        self.assertIn("answer", self.ask(QUESTION)[-1])
+        self.assertIn("claude", self.ask(QUESTION)[-1])
 
     def test_a_conversation_is_forgotten_after_half_an_hour(self):
         code = self.ask(QUESTION)[0]["conversation"]
@@ -311,7 +401,7 @@ class Limits(Case):
     def test_too_many_together(self):
         with patch.object(page, "_AT_ONCE", 0):
             self.open_page()
-        self.assertIn("try again in a minute", self.ask(QUESTION)[-1]["note"])
+        self.assertIn("try again in a minute", read(self.ask(QUESTION)[-1]["you"]))
 
 
 class Site(Case):
@@ -340,8 +430,8 @@ class Site(Case):
         inbox = json.loads(self.call("GET", "/inbox")[2])
         senders = [seen(email["sender"]) for email in inbox["emails"]]
         self.assertEqual(senders, [f"[NAME_{number}]" for number in (1, 2, 3, 4, 5, 6, 6)])
-        self.assertEqual([question["text"] for question in inbox["questions"]], list(demo.RECORDED))
-        self.assertEqual([question["language"] for question in inbox["questions"]], ["en", "en", "en", "it"])
+        self.assertEqual([question["text"] for question in inbox["questions"]], demo.READY)
+        self.assertEqual([question["language"] for question in inbox["questions"]], ["en", "en", "en", "en", "it"])
 
     def test_what_the_page_never_sends(self):
         for body in (

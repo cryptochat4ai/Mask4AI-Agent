@@ -6,9 +6,14 @@ from collections.abc import Iterator
 
 from .finder import KINDS, UNSURE, Checked, Found
 
-_LABEL = re.compile(rf"\[?\b((?:{'|'.join(KINDS)})_[0-9]+)\b\]?")  # sometimes Claude forgets the brackets
+_LABEL = re.compile(rf"\[?\b((?:{'|'.join([*KINDS.values(), UNSURE])})_[0-9]+)\b\]?")  # Claude may forget the brackets
 _LEFTOVER = "⋯"  # how the engine marks what is left of something larger: elsewhere it can be an ordinary word
 _SMALL_WORDS = {"dal", "dalla", "dei", "del", "della", "der", "san", "santa", "the", "van", "von"}  # parts of names
+
+
+def tidy(text: str) -> str:
+    """A text with labels, only to compare it with another: Claude may forget a bracket or change a capital."""
+    return " ".join(_LABEL.sub(r"[\1]", text).casefold().split())
 
 
 class _Secret:
@@ -84,6 +89,10 @@ class Labels:
                 done = match.end()
         pieces.append((text[done:], text[done:]))
         return [piece for piece in pieces if piece[0]]
+
+    def unknown(self, text: str) -> list[str]:
+        """The labels that are not in the table: Claude made them up."""
+        return [match[0] for match in _LABEL.finditer(text) if match[1] not in self._by_label]
 
     def __len__(self) -> int:
         """How many different things are hidden."""
