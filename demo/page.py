@@ -28,7 +28,7 @@ from .visit import Budget, Engine, Visits, on_the_page, record
 log = logging.getLogger(__name__)
 
 PORT = 8080
-DAILY = 0.10  # dollars for Claude in a day, for all the visitors together
+DAILY = 0.20  # dollars for Claude in a day, for all the visitors together
 LONGEST = 1_000  # bytes in a question: the page lets write 300 characters
 _AT_ONCE = 8  # questions: the gateway of Fly.io refuses more than 12 requests together
 _PATIENCE = 30  # seconds that a question can wait for its turn
