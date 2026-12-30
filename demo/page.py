@@ -35,11 +35,16 @@ _PATIENCE = 30  # seconds that a question can wait for its turn
 _LARGEST = 4_000  # bytes that a visitor can send
 
 _WEB = Path(__file__).with_name("web")
-_KINDS = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript"}
+_KINDS = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript",
+    ".webp": "image/webp",
+}
 _HEADERS = {
     # Only what comes from this server: whatever an answer contains, the browser will not run it
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-    "img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Robots-Tag": "noindex",

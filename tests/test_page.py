@@ -409,6 +409,7 @@ class Site(Case):
             ("/?from=somewhere", "text/html; charset=utf-8"),
             ("/page.css", "text/css; charset=utf-8"),
             ("/page.js", "text/javascript"),
+            ("/app-reply.webp", "image/webp"),
             ("/inbox", "application/json"),
         ):
             with self.subTest(path=path):

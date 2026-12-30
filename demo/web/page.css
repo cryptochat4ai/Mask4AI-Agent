@@ -464,8 +464,25 @@ footer a {
   color: #0a5a94;
 }
 
-.made {
+.app {
+  display: grid;
   grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 440px));
+  gap: 12px 20px;
+}
+
+.app h2, .app p, .made {
+  grid-column: 1 / -1;
+}
+
+.app h2 {
+  margin-bottom: -8px;
+}
+
+.app img {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
 }
 
 /* ---------- a low window: all the emails above the questions, because the last one is the red one ---------- */
@@ -597,7 +614,7 @@ footer a {
     display: none;
   }
 
-  footer {
+  footer, .app {
     grid-template-columns: 1fr;
   }
 }

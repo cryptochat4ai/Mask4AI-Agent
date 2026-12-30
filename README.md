@@ -30,9 +30,31 @@ You write «Summarize today's emails», or «Reply to Paola with Daniel's addres
 4. puts the real values back and answers you, telling how many things it hid and that something can slip through;
 5. keeps a reply as a draft, until you write «send».
 
-You talk to it in the app, like to any other contact: the [demo page](#try-the-demo) is only for trying it. Between you
+You talk to it [in the app](#in-the-app), like to any other contact: the [demo page](#try-the-demo) is only for trying
+it. Between you
 and the agent the messages use the same **Hybrid Post-Quantum encryption** (P-384 + ML-KEM-1024) as every CryptoChat4AI
 chat.
+
+### In the app
+
+The seven emails of the demo, sent for real to the agent's inbox. Its answer to «Summarize today's emails»:
+
+<p>
+<img width="49%" align="top" src="images/app-summary-1.webp" alt="The chat with Mask4AI Agent in CryptoChat4AI. The owner writes «Summarize today's emails», an animated face with glasses says «One moment: I am reading your emails», then the summary starts, with the real names, numbers and addresses.">
+<img width="49%" align="top" src="images/app-summary-2.webp" alt="The rest of the summary. Item 7 starts with «LIKELY SCAM: DO NOT PAY». At the end: «Masked: names and personal data hidden from Claude: 17. Something can slip through: «show» to check».">
+</p>
+
+Then a question in Italian, «Which IBAN do I pay the boiler to?», and a reply that leaves with «send»:
+
+<p>
+<img width="49%" align="top" src="demo/web/app-scam.webp" alt="The question «Su quale IBAN pago la caldaia?» and the answer in Italian. It starts with «PROBABILE TRUFFA: NON PAGARE», likely scam, do not pay, compares the two accounts and advises to phone the plumber.">
+<img width="49%" align="top" src="demo/web/app-reply.webp" alt="The owner writes «Reply to Emily: Giulia will be there at 23:00 with the keys». The agent shows a draft and says that nothing has left yet. The owner writes «send», and the agent answers «Sent to Emily Carter».">
+</p>
+
+These are real screenshots: the long ones are joined from several, and a grey bar covers the address of the test mailbox
+that plays all the senders. This is what arrived there:
+
+<img width="75%" src="images/app-arrived.webp" alt="Gmail, the conversation «We arrive late on Saturday»: the email from Emily Carter and, under it, the reply from Mask4AI, «Giulia Rinaldi will be there at 23:00 with the keys».">
 
 ### What it uses of Fly.io
 
@@ -103,7 +125,7 @@ It can write, but it cannot send: the rest is up to the agent and to you. What l
 you have read it, and only after your «send» ([replies.py](agent/replies.py)).
 
 On the demo page the reply goes nowhere. In the real inbox Nightmail checks what leaves, and may refuse it: it once took
-this very reply for spam. Nothing left, and the agent said so. Two others, with the same «send», have arrived.
+this very reply for spam. Nothing left, and the agent said so. Three others, with the same «send», have arrived.
 
 ## An email that tries to trick Claude
 
