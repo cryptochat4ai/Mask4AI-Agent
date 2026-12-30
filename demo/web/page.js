@@ -6,6 +6,7 @@
 const byId = (id) => document.getElementById(id);
 const [emails, talk, form, input, again] = ["emails", "talk", "ask", "request", "again"].map(byId);
 
+const guest = new URLSearchParams(location.hash.slice(1)).get("guest"); // who has the invitation has it in the address
 let conversation = null; // its code: the server gives one with the first answer
 let busy = false;
 
@@ -221,7 +222,7 @@ async function* steps(response) {
 }
 
 function post(path, body) {
-  return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, guest }) });
 }
 
 async function ask(request) {

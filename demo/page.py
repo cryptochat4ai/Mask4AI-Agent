@@ -6,6 +6,10 @@ the conversation next to each other: what the owner reads, and what Claude sees.
 On the Sprite of an agent, `deploy/sprite/page.sh` opens it to the internet. On a computer without an agent it works
 too, with recorded answers to the ready-made questions.
 
+Everybody shares the same money for Claude, and a crowd can finish it. So there is also an invitation, a link with a
+secret code that `invitation.json` keeps next to the agent's account: `http://…/#guest=<code>`. Who opens the page with
+it has other money, and a place even when the others have taken theirs.
+
 It writes nothing about its visitors, neither who they are nor what they ask: only how many questions Claude has
 answered, and what they cost.
 """
@@ -17,20 +21,24 @@ from contextlib import suppress
 from datetime import timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from secrets import compare_digest, token_urlsafe
 from threading import BoundedSemaphore
 
+from agent import private_file
 from agent.folder import agent_folder
 from agent.words import language_of
 
 from . import READY
-from .visit import Budget, Engine, Visits, on_the_page, record
+from .visit import Budget, Engine, ForGuests, Visits, on_the_page, record
 
 log = logging.getLogger(__name__)
 
 PORT = 8080
-DAILY = 0.20  # dollars for Claude in a day, for all the visitors together
+DAILY = 0.10  # dollars for Claude in a day, for all the visitors together
+FOR_GUESTS = 0.20  # the same, for those who have the invitation
 LONGEST = 1_000  # bytes in a question: the page lets write 300 characters
-_AT_ONCE = 8  # questions: the gateway of Fly.io refuses more than 12 requests together
+_AT_ONCE = 6  # questions: the gateway of Fly.io refuses more than 12 requests together
+_GUESTS_AT_ONCE = 3
 _PATIENCE = 30  # seconds that a question can wait for its turn
 _LARGEST = 4_000  # bytes that a visitor can send
 
@@ -56,16 +64,35 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     folder = agent_folder()
-    visits = Visits(Engine(folder / "account.json"), Budget(folder / "page.json", DAILY))
+    engine = Engine(folder / "account.json")
+    visits = Visits(engine, Budget(folder / "page.json", DAILY))
+    guests = Visits(ForGuests(engine), Budget(folder / "page-guests.json", FOR_GUESTS))
     address = sys.argv[1] if len(sys.argv) > 1 else "127.0.0.1"
-    server = listen(visits, address, PORT)
+    server = listen(visits, address, PORT, guests, _invitation(folder))
     print(f"The page is at http://localhost:{PORT}", flush=True)
     server.serve_forever()
 
 
-def listen(visits: Visits, address: str, port: int) -> ThreadingHTTPServer:
+def _invitation(folder: Path) -> str | None:
+    """The secret code, a new one the first time. Without an agent there is nothing to keep for the guests."""
+    file = folder / "invitation.json"
+    if not (folder / "account.json").exists():
+        return None
+    if not file.exists():
+        private_file.write(file, {"code": token_urlsafe(16)})
+    return private_file.read(file)["code"]
+
+
+def listen(
+    visits: Visits, address: str, port: int, guests: Visits | None = None, invitation: str | None = None
+) -> ThreadingHTTPServer:
     contents = _contents()
-    turns = BoundedSemaphore(_AT_ONCE)
+    everybody = visits, BoundedSemaphore(_AT_ONCE)
+    invited = guests, BoundedSemaphore(_GUESTS_AT_ONCE)
+
+    def room(code: str) -> tuple[Visits, BoundedSemaphore]:
+        """Where a visitor goes. A wrong code is not an error: the page works for everybody."""
+        return invited if invitation and compare_digest(code.encode(), invitation.encode()) else everybody
 
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version = "Mask4AI-Agent", ""
@@ -87,7 +114,7 @@ def listen(visits: Visits, address: str, port: int) -> ThreadingHTTPServer:
             elif said is None:
                 self._answer(400)
             elif self.path == "/end":
-                visits.end(said["conversation"])
+                room(said["guest"])[0].end(said["conversation"])
                 self._answer(204)
             else:
                 self._ask(**said)
@@ -101,18 +128,21 @@ def listen(visits: Visits, address: str, port: int) -> ThreadingHTTPServer:
                     return None  # another site could send a form here, but not JSON
                 said = json.loads(text)
                 request, code = said.get("request", "").strip(), said.get("conversation")
+                guest = said.get("guest") or ""
+                guest.encode()
                 # The emails arrived «today» where the visitor is
                 zone = timezone(timedelta(minutes=said.get("offset", 0)))
                 if len(request.encode()) > LONGEST or not isinstance(code, str | None):
                     return None
-                return {"request": request, "conversation": code, "zone": zone}
+                return {"request": request, "conversation": code, "zone": zone, "guest": guest}
             except (AttributeError, OverflowError, RecursionError, TypeError, ValueError):
                 return None
 
-        def _ask(self, request: str, conversation: str | None, zone: timezone) -> None:
+        def _ask(self, request: str, conversation: str | None, zone: timezone, guest: str) -> None:
             """The answer comes in steps, one line of JSON for each."""
             if not request:
                 return self._answer(400)
+            visits, turns = room(guest)
             self._start(200, "application/x-ndjson")
             code, visit = visits.conversation(conversation, zone)
             self._tell({"conversation": code})

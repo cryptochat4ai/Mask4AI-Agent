@@ -19,6 +19,8 @@ from demo import page, visit
 from .fake_server import FakeServer
 from .test_demo import SECRETS, words
 
+INVITATION = "the-secret-code"
+PAGE_FILES = "page.json", "page-guests.json", "invitation.json"
 QUESTION = "What does Paola want?"  # it is not one of the ready-made ones
 SPENT, SILENT = "Claude has answered enough questions on this page for today.", "Claude cannot be asked now."
 DRAFT = """\
@@ -84,8 +86,10 @@ class Case(unittest.TestCase):
 
     def open_page(self, account_file: str = "account.json") -> None:
         budget = visit.Budget(self.folder / "page.json", self.daily)
-        self.visits = visit.Visits(visit.Engine(self.folder / account_file), budget)
-        server = page.listen(self.visits, "127.0.0.1", 0)
+        engine = visit.Engine(self.folder / account_file)
+        self.visits = visit.Visits(engine, budget)
+        guests = visit.Visits(visit.ForGuests(engine), visit.Budget(self.folder / "page-guests.json", 1.0))
+        server = page.listen(self.visits, "127.0.0.1", 0, guests, INVITATION)
         threading.Thread(target=server.serve_forever, args=[0.01], daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
@@ -97,7 +101,7 @@ class Case(unittest.TestCase):
             self.assertIsInstance(text, Masked)
             self.assertFalse(SECRETS & words(text))
         self.assertEqual(self.cc4.account_file.read_bytes(), self.account)
-        self.assertLessEqual({file.name for file in self.folder.iterdir()}, {"account.json", "page.json"})
+        self.assertLessEqual({file.name for file in self.folder.iterdir()}, {"account.json", *PAGE_FILES})
 
     def call(self, method: str, path: str, body=None, kind="application/json") -> tuple[int, HTTPMessage, bytes]:
         connection = HTTPConnection("127.0.0.1", self.port, timeout=10)
@@ -108,9 +112,9 @@ class Case(unittest.TestCase):
         finally:
             connection.close()
 
-    def ask(self, request: str, conversation: str | None = None, offset: int = 0) -> list[dict]:
+    def ask(self, request: str, conversation: str | None = None, offset: int = 0, guest=None) -> list[dict]:
         """The steps of an answer, as they come to the page."""
-        body = json.dumps({"request": request, "conversation": conversation, "offset": offset})
+        body = json.dumps({"request": request, "conversation": conversation, "offset": offset, "guest": guest})
         status, _, steps = self.call("POST", "/ask", body)
         self.assertEqual(status, 200)
         return [json.loads(step) for step in steps.splitlines()]
@@ -365,7 +369,7 @@ class Limits(Case):
             self.ask(request)
         self.assertCountEqual(self.cc4.engine_read, [*(email.whole() for email in demo.EMAILS), *demo.READY])
 
-    @patch.object(visit, "_A_MINUTE", 9)
+    @patch.object(visit, "_FOR_ALL", 9)
     def test_some_calls_to_the_engine_are_left_for_the_agent(self):
         self.ask(QUESTION)  # with the 7 emails
         self.ask(QUESTION)
@@ -400,6 +404,58 @@ class Limits(Case):
         with patch.object(page, "_AT_ONCE", 0):
             self.open_page()
         self.assertIn("try again in a minute", read(self.ask(QUESTION)[-1]["you"]))
+
+
+class Guests(Case):
+    """Who has the invitation finds Claude, whatever the others have done."""
+
+    daily = 0.0015
+
+    def test_the_others_cannot_finish_the_money_of_the_guests(self):
+        self.ask(QUESTION)
+        self.ask(QUESTION)
+        self.assert_recorded(SPENT, "The ready-made questions still work")
+        for _ in range(3):
+            self.assertIn("claude", self.ask(QUESTION, guest=INVITATION)[-1])
+        spent = {name: json.loads((self.folder / name).read_bytes()) for name in ("page.json", "page-guests.json")}
+        self.assertEqual([day["questions"] for days in spent.values() for day in days.values()], [2, 3])
+
+    def test_a_wrong_code_is_not_an_invitation(self):
+        for code in (None, "", "the-secret", INVITATION.upper(), INVITATION + " ", "è"):
+            self.ask("help", guest=code)
+        self.ask(QUESTION, guest="wrong")
+        self.ask(QUESTION, guest="wrong")
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assertIn(SPENT, read(self.ask(QUESTION, guest="wrong")[-1]["you"]))
+
+    def test_a_guest_has_a_conversation_too(self):
+        code = self.ask(QUESTION, guest=INVITATION)[0]["conversation"]
+        self.assertEqual(self.ask("And Emily?", code, guest=INVITATION)[0]["conversation"], code)
+        self.assertEqual([len(letters) for letters in self.claude.letters], [7, 0])
+        self.call("POST", "/end", json.dumps({"conversation": code, "guest": INVITATION}))
+        self.assertNotEqual(self.ask("help", code, guest=INVITATION)[0]["conversation"], code)
+
+    @patch.object(visit, "_FOR_ALL", 8)
+    def test_the_engine_reads_for_the_guests_too(self):
+        self.ask(QUESTION)  # with the 7 emails
+        with self.assertLogs("agent.assistant", "WARNING"):
+            self.assertNotIn("claude", self.ask(QUESTION)[-1])
+        self.assertIn("claude", self.ask(QUESTION, guest=INVITATION)[-1])
+
+    @patch.object(page, "_PATIENCE", 0.01)
+    def test_a_crowd_does_not_take_their_place(self):
+        with patch.object(page, "_AT_ONCE", 0):
+            self.open_page()
+        self.assertIn("try again in a minute", read(self.ask(QUESTION)[-1]["you"]))
+        self.assertIn("claude", self.ask(QUESTION, guest=INVITATION)[-1])
+
+    def test_the_code_is_made_once_and_only_next_to_an_agent(self):
+        code = page._invitation(self.folder)
+        self.assertGreater(len(code), 20)
+        self.assertEqual(page._invitation(self.folder), code)
+        with tempfile.TemporaryDirectory() as empty:
+            self.assertIsNone(page._invitation(Path(empty)))
+            self.assertEqual(list(Path(empty).iterdir()), [])
 
 
 class Site(Case):
@@ -438,6 +494,7 @@ class Site(Case):
             *('{"request": 1}', '{"request": " "}', '{"request": "\\ud800"}', json.dumps({"request": "à" * 501})),
             *(f'{{"request": "Hi", {more}}}' for more in ('"conversation": 1', '"offset": "1"', '"offset": 1e99')),
             *(f'{{"request": "Hi", {more}}}' for more in ('"conversation": []', '"offset": NaN', '"offset": 9999')),
+            *(f'{{"request": "Hi", {more}}}' for more in ('"guest": 1', '"guest": ["a"]', '"guest": "\\ud800"')),
         ):
             with self.subTest(body=body[:50]):
                 self.assertEqual(self.call("POST", "/ask", body)[0], 400)

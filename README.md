@@ -255,6 +255,9 @@ for real, also to your own questions. There is no inbox and no chat: you can wri
 and the page says so.
 
 - To open the page on the Sprite of your agent: `deploy/sprite/page.sh <sprite>`.
+- Everybody shares the money that Claude can cost in a day. When it is finished, the ready-made questions get recorded
+  answers. An invitation link, with a secret code, has money of its own that a crowd cannot use up
+  ([page.py](demo/page.py)).
 - On your computer: `python -m demo.page`, then http://localhost:8080. Without an agent there, the ready-made questions
   get the answers that Claude gave when they were recorded, and the page says so.
 

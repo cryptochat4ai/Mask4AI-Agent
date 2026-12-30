@@ -32,6 +32,7 @@ from . import ANSWERS, ASIDE, EMAILS, READY, ByHeart, Inbox
 _IDLE = 30 * 60  # seconds without a request, and a conversation can be forgotten
 _AT_MOST = 200  # conversations
 _A_MINUTE = 20  # texts for the masking engine, which reads 30 for this account: the others are for the agent's owner
+_FOR_ALL = 15  # of those: the others are for the guests
 
 _SPENT = "Claude has answered enough questions on this page for today."
 _SILENT = "Claude cannot be asked now."
@@ -54,26 +55,39 @@ class Engine:
         self._last_minute_lock = Lock()
 
     def post(self, path: str, body: dict) -> object:
+        return self.read(path, body, _FOR_ALL)
+
+    def read(self, path: str, body: dict, a_minute: int) -> object:
         text = body["text"]
         if text not in self._of_the_demo:
-            return self._ask(path, body)
+            return self._ask(path, body, a_minute)
         with self._known_lock:
             if text not in self._known:
-                self._known[text] = self._ask(path, body)
+                self._known[text] = self._ask(path, body, a_minute)
             return self._known[text]
 
-    def _ask(self, path: str, body: dict) -> object:
+    def _ask(self, path: str, body: dict, a_minute: int) -> object:
         if not self._account_file.exists():
             raise Unreachable("there is no agent on this machine")
         with self._last_minute_lock:
             now = time.monotonic()
             while self._last_minute and now - self._last_minute[0] > 60:
                 self._last_minute.popleft()
-            if len(self._last_minute) >= _A_MINUTE:
+            if len(self._last_minute) >= a_minute:
                 raise Unreachable("the visitors have sent enough texts in the last minute")
             self._last_minute.append(now)
         with Server(SessionOnly(self._account_file)) as server:
             return server.post(path, body)
+
+
+class ForGuests:
+    """The same engine, for who has an invitation: it still answers when the others have asked too much."""
+
+    def __init__(self, engine: Engine):
+        self._engine = engine
+
+    def post(self, path: str, body: dict) -> object:
+        return self._engine.read(path, body, _A_MINUTE)
 
 
 class Budget:
@@ -150,7 +164,7 @@ class _Memory:
 class Conversation:
     """One visitor and the agent."""
 
-    def __init__(self, engine: Engine, budget: Budget, zone: tzinfo):
+    def __init__(self, engine: Engine | ForGuests, budget: Budget, zone: tzinfo):
         self.used = 0.0  # when, the last time
         self._budget = budget
         self._inbox = Inbox()
@@ -222,9 +236,9 @@ class Conversation:
 
 
 class Visits:
-    """The conversations of all the visitors. They are only in memory."""
+    """The conversations of the visitors. They are only in memory."""
 
-    def __init__(self, engine: Engine, budget: Budget):
+    def __init__(self, engine: Engine | ForGuests, budget: Budget):
         self._engine = engine
         self._budget = budget
         self._open: dict[str, Conversation] = {}  # the one used last is the last
